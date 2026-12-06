@@ -347,6 +347,11 @@ impl Limiter {
 
     /// Limits interleaved stereo in place; returns whether the mix went over full scale.
     fn process(&mut self, mix: &mut [f32]) -> bool {
+        // Fast path: nothing clips, no reduction is held and none is recovering, so the
+        // per-frame loop below would leave every sample and the limiter's state unchanged.
+        if self.gain == 1.0 && self.hold == 0 && mix.iter().all(|s| s.abs() <= 1.0) {
+            return false;
+        }
         let mut over = false;
         for frame in mix.as_chunks_mut::<CHANNELS>().0 {
             let peak = frame.iter().fold(0f32, |p, s| p.max(s.abs()));
@@ -525,6 +530,19 @@ mod tests {
         let mut limiter = Limiter::new();
         assert!(!limiter.process(&mut mix));
         assert_eq!(mix, before);
+    }
+
+    #[test]
+    fn a_quiet_block_after_a_loud_one_is_still_scaled() {
+        // The fast path must not trigger while the limiter is still holding or recovering:
+        // a loud block leaves the gain below full scale, so the next quiet block is scaled too.
+        let mut limiter = Limiter::new();
+        let mut loud: Vec<f32> = sine(0.7, 0.1).iter().map(|s| s * 2.0).collect();
+        assert!(limiter.process(&mut loud));
+        let mut quiet = sine(0.5, 0.1);
+        let before = quiet.clone();
+        assert!(!limiter.process(&mut quiet));
+        assert_ne!(quiet, before, "the recovering gain was skipped");
     }
 
     #[test]

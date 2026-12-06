@@ -176,6 +176,9 @@ pub struct App {
     camera_seq: Option<u64>,
     /// The settings as last saved, and when they were last compared with them.
     saved_settings: String,
+    /// A setting changed since the last save: the once-a-second save skips its serialise
+    /// while this is clear, and clears it once the changed settings are saved.
+    settings_dirty: bool,
     settings_checked: Instant,
     /// The camera stopping by itself has been dealt with (see `camera_ended`).
     camera_ended_shown: bool,
@@ -265,6 +268,7 @@ impl App {
             camera_texture: None,
             camera_seq: None,
             saved_settings: serde_json::to_string(&config).unwrap_or_default(),
+            settings_dirty: false,
             settings_checked: Instant::now(),
             camera_ended_shown: false,
             config,
@@ -344,6 +348,7 @@ impl App {
     /// fragmented MP4: make it a regular one. A finished recording is left as it is.
     fn recover_last_recording(&mut self) {
         let Some(path) = self.config.last_recording.take() else { return };
+        self.settings_dirty = true;
         match crate::mp4::repair(&path) {
             Ok(true) => {
                 let shown = crate::platform::sys::display_path(&path);
@@ -360,6 +365,7 @@ impl App {
     fn recording_finished(&mut self, path: &Path) {
         if self.config.last_recording.as_deref() == Some(path) {
             self.config.last_recording = None;
+            self.settings_dirty = true;
         }
     }
 
@@ -408,6 +414,7 @@ impl App {
                 self.selected = self.sources.first().map(|s| s.id);
                 // A region belongs to the source it was drawn on.
                 self.config.region = None;
+                self.settings_dirty = true;
             }
         }
     }
@@ -433,6 +440,7 @@ impl App {
         // A region belongs to the source it was drawn on.
         self.config.region = None;
         self.config.source_label = self.selected_source().map(|s| s.label.clone());
+        self.settings_dirty = true;
         // The last picture is of the previous source.
         self.texture = None;
         self.restart_preview(ctx);
@@ -620,6 +628,7 @@ impl App {
             Action::Screenshot => self.take_screenshot(ctx),
             Action::ToggleMicMute => {
                 self.config.mic_muted = !self.config.mic_muted;
+                self.settings_dirty = true;
                 self.apply_mic_gain();
             }
             Action::Talk(down) => {
@@ -661,7 +670,7 @@ impl App {
         self.status = None;
         // Saved now, so the next start can repair the file if Obs Lite stops while writing it.
         self.config.last_recording = Some(path);
-        self.config.save();
+        self.save_settings();
     }
 
     fn start_replay(&mut self, ctx: &egui::Context) {
@@ -1244,20 +1253,41 @@ impl App {
             let ctx = self.ctx.clone();
             self.restart_preview(&ctx);
         }
-        self.config.save();
+        self.save_settings();
+    }
+
+    /// Saves the settings now, refreshing what counts as saved; a failed write is marked
+    /// dirty instead, so the once-a-second save retries it.
+    fn save_settings(&mut self) {
+        if self.config.save() {
+            self.saved_settings = serde_json::to_string(&self.config).unwrap_or_default();
+            self.settings_dirty = false;
+        } else {
+            self.settings_dirty = true;
+        }
     }
 
     /// Saves the settings once a second when they changed (a volume, a mute, the region…):
     /// signing out or shutting down Windows ends Obs Lite without its exit, which saved them.
     fn save_changed_settings(&mut self) {
+        if !self.settings_dirty {
+            return;
+        }
         if self.settings_checked.elapsed() < Duration::from_secs(1) {
             return;
         }
         self.settings_checked = Instant::now();
         let Ok(now) = serde_json::to_string(&self.config) else { return };
-        if now != self.saved_settings && self.config.save() {
-            self.saved_settings = serde_json::to_string(&self.config).unwrap_or(now);
+        if now == self.saved_settings {
+            // Already saved, for instance by Settings' OK: nothing to write.
+            self.settings_dirty = false;
+            return;
         }
+        if self.config.save() {
+            self.saved_settings = now;
+            self.settings_dirty = false;
+        }
+        // A failed write stays dirty, so the next second tries again.
     }
 
     /// Registers the configured hotkeys, reporting the ones another application already uses.
@@ -1375,6 +1405,7 @@ impl App {
                 ui.close();
             }
             if ui.checkbox(&mut self.config.preview, tr!("Habilitar vista previa", "Enable Preview")).clicked() {
+                self.settings_dirty = true;
                 ui.close();
             }
         });
@@ -1447,6 +1478,7 @@ impl App {
             let place = drag.place(area, drag.moved * scale);
             if let Some(camera) = &mut self.config.camera {
                 camera.place = place;
+                self.settings_dirty = true;
                 moved_to = Some(place);
             }
             if body.drag_stopped() || corner.drag_stopped() || !(body.dragged() || corner.dragged()) {
@@ -1495,6 +1527,7 @@ impl App {
                 outline_region(painter, canvas, selection);
                 if response.drag_stopped() {
                     self.config.region = picked_region(self.config.region, selection, canvas, source);
+                    self.settings_dirty = true;
                     (self.picking_region, self.region_drag) = (false, None);
                 }
             }
@@ -1589,6 +1622,7 @@ impl App {
                     add.response.on_hover_text(tr!("Añadir fuente", "Add source"));
                     if let Some(exe) = app_choice {
                         self.config.app_audio = Some(exe);
+                        self.settings_dirty = true;
                         self.restart_app_audio();
                         ui.close();
                     }
@@ -1596,6 +1630,7 @@ impl App {
                         // Another camera goes where the last one was.
                         let place = self.config.camera.as_ref().map_or_else(Place::default, |c| c.place);
                         self.config.camera = Some(CameraConfig { device: device.id, name: device.name, place });
+                        self.settings_dirty = true;
                         self.restart_camera(&ctx);
                         ui.close();
                     }
@@ -1621,6 +1656,7 @@ impl App {
                 if !recording {
                     row.context_menu(|ui| {
                         if ui.checkbox(&mut self.config.cursor, tr!("Capturar el cursor", "Capture Cursor")).changed() {
+                            self.settings_dirty = true;
                             self.restart_preview(&ctx);
                         }
                         ui.separator();
@@ -1631,6 +1667,7 @@ impl App {
                         let whole = Button::new(tr!("Grabar toda la fuente", "Record Whole Source"));
                         if ui.add_enabled(self.config.region.is_some(), whole).clicked() {
                             self.config.region = None;
+                            self.settings_dirty = true;
                             ui.close();
                         }
                     });
@@ -1643,6 +1680,7 @@ impl App {
                         row.context_menu(|ui| {
                             if ui.button(tr!("Quitar audio de aplicación", "Remove Application Audio")).clicked() {
                                 self.config.app_audio = None;
+                                self.settings_dirty = true;
                                 self.restart_app_audio();
                                 ui.close();
                             }
@@ -1660,6 +1698,7 @@ impl App {
                         row.context_menu(|ui| {
                             if ui.button(tr!("Quitar cámara", "Remove Camera")).clicked() {
                                 self.config.camera = None;
+                                self.settings_dirty = true;
                                 self.restart_camera(&ctx);
                                 ui.close();
                             }
@@ -1756,6 +1795,7 @@ impl App {
                     *muted = !*muted;
                 }
                 if changed || toggled {
+                    self.settings_dirty = true;
                     input.shared.set_gain(channel_gain(*volume, *muted || waiting));
                 }
             });
@@ -2059,7 +2099,7 @@ impl App {
             });
         if skip {
             self.config.skipped_version = Some(release.version.clone());
-            self.config.save();
+            self.save_settings();
         }
         #[cfg(windows)]
         if let Some(installer) = start {
@@ -2965,6 +3005,7 @@ mod tests {
             camera_texture: None,
             camera_seq: None,
             saved_settings: String::new(),
+            settings_dirty: false,
             settings_checked: Instant::now(),
             camera_ended_shown: false,
             meters: [0.0; 3],
@@ -3070,6 +3111,7 @@ mod tests {
         // Signing out or shutting down Windows ends Obs Lite without its exit, which saved them.
         app.config.mic_muted = true;
         app.config.system_volume = 0.25;
+        app.settings_dirty = true;
         app.settings_checked -= Duration::from_secs(2);
         app.save_changed_settings();
         let saved = Config::load();
@@ -3086,6 +3128,7 @@ mod tests {
         assert!(app.config.save());
         app.saved_settings = serde_json::to_string(&app.config).unwrap();
         app.config.system_volume = 0.25;
+        app.settings_dirty = true;
         // The settings disk is temporarily unwritable. Its old contents must remain.
         let blocked = path.with_extension(format!("{}.new", std::process::id()));
         std::fs::create_dir(&blocked).unwrap();

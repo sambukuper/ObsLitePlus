@@ -158,7 +158,8 @@ fn draw_overlay(
         if ready {
             ctx.CopySubresourceRegion(canvas, 0, x, y, 0, picture, 0, None);
         }
-        ctx.Flush();
+        // No Flush here: Canvas::snapshot flushes once per produced frame, which is the
+        // sync point that makes the canvas visible to the encoder.
     }
 }
 
@@ -368,7 +369,7 @@ impl Encoder {
                 let (x, y, _, _) = overlay.rect;
                 ctx.CopySubresourceRegion(dst, 0, x, y, 0, &overlay.picture.0, 0, None);
             }
-            ctx.Flush();
+            // No Flush here: Canvas::snapshot flushes once per produced frame.
         }
         canvas.ready.store(true, Ordering::Release);
     }
