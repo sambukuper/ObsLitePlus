@@ -87,6 +87,37 @@ pub fn attach_console() {
     }
 }
 
+#[link(name = "winmm")]
+unsafe extern "system" {
+    fn timeBeginPeriod(period: u32) -> u32;
+    fn timeEndPeriod(period: u32) -> u32;
+}
+
+/// Requests a 1 ms system timer resolution while alive, so the 1-10 ms sleeps the mixer, the
+/// producer and the audio loops rely on are not quantised to the default ~15.6 ms. Dropped at
+/// exit, which restores the previous resolution. Held for the whole run: the request is
+/// process-wide, and scoping it to a recording would only save other programs a coarser timer
+/// while nothing records.
+pub struct TimerResolution {
+    active: bool,
+}
+
+impl TimerResolution {
+    pub fn new() -> Self {
+        // 0 is TIMERR_NOERROR; anything else leaves the resolution unchanged.
+        let active = unsafe { timeBeginPeriod(1) } == 0;
+        Self { active }
+    }
+}
+
+impl Drop for TimerResolution {
+    fn drop(&mut self) {
+        if self.active {
+            unsafe { timeEndPeriod(1) };
+        }
+    }
+}
+
 /// Opens `dir` in Explorer.
 pub fn open_folder(dir: &Path) {
     let _ = explorer().raw_arg(quoted(dir)).spawn();

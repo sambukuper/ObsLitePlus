@@ -511,9 +511,12 @@ impl Sink {
         let _ = keep_last_frame(&shared, device, context, texture);
 
         if let Some(rec) = &self.flags.record {
-            // Made outside the lock: the window, the mixer and the webcam take it every frame,
-            // and starting the hardware encoder can take a moment.
-            if shared.encoder.lock().unwrap().is_none() {
+            // One take per frame: the window, the mixer and the webcam take it every frame,
+            // and starting the hardware encoder can take a moment, so it is still made
+            // outside the lock.
+            let mut encoder = shared.encoder.lock().unwrap();
+            if encoder.is_none() {
+                drop(encoder);
                 let input = match crate::capture::recorded_area(rec.region, full)? {
                     Some(r) => {
                         self.region = Some((r.x, r.y));
@@ -539,8 +542,9 @@ impl Sink {
                 )?;
                 *shared.encoder.lock().unwrap() = Some(created);
                 *shared.sizes.lock().unwrap() = Some((input, output));
+                encoder = shared.encoder.lock().unwrap();
             }
-            if let Some(enc) = shared.encoder.lock().unwrap().as_ref() {
+            if let Some(enc) = encoder.as_ref() {
                 enc.push_frame(texture, full, self.region);
             }
         }

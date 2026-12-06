@@ -28,6 +28,10 @@ use std::time::Duration;
 const ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64.rgba"));
 
 fn main() -> eframe::Result {
+    // A 1 ms timer resolution for the whole run (Windows only): the mixer, the producer and
+    // the audio loops sleep 1-10 ms, which the default ~15.6 ms timer would quantise.
+    #[cfg(windows)]
+    let _timer_resolution = platform::sys::TimerResolution::new();
     #[cfg(target_os = "linux")]
     platform::sys::register_app();
     let args: Vec<String> = std::env::args().collect();
