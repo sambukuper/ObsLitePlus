@@ -1426,7 +1426,7 @@ impl App {
         let stretched = self.config.transform == Transform::Stretch && self.config.region.is_none();
         let aspect = if stretched {
             source.map_or(16.0 / 9.0, |s| {
-                let canvas = self.config.canvas_resolution.canvas_size(s);
+                let canvas = self.config.transform.canvas_size(self.config.canvas_resolution, s);
                 canvas.0 as f32 / canvas.1 as f32
             })
         } else {
