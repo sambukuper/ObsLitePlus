@@ -138,6 +138,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check job results
+        # The check is written for bash; the Windows default shell is pwsh.
+        shell: bash
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
