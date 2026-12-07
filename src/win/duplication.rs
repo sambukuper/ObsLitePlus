@@ -314,6 +314,7 @@ fn run(
 /// Copies the desktop picture into `picture`, made (again) when its size changes. Our own copy
 /// can be drawn on with GDI, for the pointer.
 fn copy(output: &Output, desktop: &ID3D11Texture2D, picture: &mut Option<Com<ID3D11Texture2D>>) -> Result<(), BoxError> {
+    let _p = crate::profiler::scope("capture/dxgi_copy");
     let mut desc = D3D11_TEXTURE2D_DESC::default();
     unsafe { desktop.GetDesc(&mut desc) };
     let same = picture.as_ref().is_some_and(|p| {
@@ -344,6 +345,7 @@ struct Pointer {
 
 impl Pointer {
     fn draw(&mut self, picture: &ID3D11Texture2D, output: &Output) -> windows::core::Result<()> {
+        let _p = crate::profiler::scope("capture/draw_pointer");
         let mut info = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
         unsafe { GetCursorInfo(&mut info)? };
         if info.flags.0 & CURSOR_SHOWING.0 == 0 || info.hCursor.is_invalid() {

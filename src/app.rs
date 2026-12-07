@@ -206,6 +206,7 @@ pub struct App {
     status: Option<Status>,
     settings: Option<SettingsDialog>,
     cpu: CpuMeter,
+    profiler: crate::profiler::View,
     actions: Arc<Mutex<Vec<Action>>>,
     hotkeys: Option<GlobalHotkeys>,
     /// The global hotkeys are registered (see `sync_hotkeys`).
@@ -295,6 +296,7 @@ impl App {
             status: font_warning.map(|text| Status { text, file: None, error: true }),
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
+            profiler: Default::default(),
             actions,
             hotkeys,
             hotkeys_bound: false,
@@ -970,6 +972,7 @@ impl App {
 
     /// Background bookkeeping; runs even while the window is minimized.
     fn poll(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/poll");
         let actions: Vec<Action> = self.actions.lock().unwrap().drain(..).collect();
         for action in actions {
             self.handle(ctx, action);
@@ -1155,6 +1158,7 @@ impl App {
     }
 
     fn update_camera_texture(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/update_camera_texture");
         let Some(camera) = &self.camera else { return };
         // Not drawn while the preview is disabled; it catches up when enabled again.
         if !self.config.preview && !self.picking_region {
@@ -1179,6 +1183,7 @@ impl App {
     }
 
     fn update_texture(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/update_texture");
         let Some(session) = self.active_session().or(self.preview.as_ref()) else { return };
         let (seq, image) = {
             let guard = session.shared.preview.lock().unwrap();
@@ -1375,6 +1380,10 @@ impl App {
                 if ui.button(tr!("Exportar ajustes…", "Export Settings…")).clicked() {
                     ui.close();
                     self.export_settings();
+                }
+                if ui.button("Profiler").clicked() {
+                    self.profiler.open = !self.profiler.open;
+                    ui.close();
                 }
                 if cfg!(windows) {
                     let label = if self.update_check.is_some() {
@@ -1934,7 +1943,13 @@ impl App {
             && lagged > 0
         {
             let pct = lagged as f64 * 100.0 / (encoded + lagged).max(1) as f64;
-            ui.label(RichText::new(tr!("Fotogramas perdidos {} ({:.1}%)", "Dropped frames {} ({:.1}%)", lagged, pct)).small().color(YELLOW))
+            let mut text = tr!("Fotogramas perdidos {} ({:.1}%)", "Dropped frames {} ({:.1}%)", lagged, pct);
+            let queue_full = crate::profiler::counter_total("drops/queue_full");
+            let producer_skip = crate::profiler::counter_total("drops/producer_skip");
+            if queue_full + producer_skip > 0 {
+                text += &format!(" · queue-full {queue_full}, producer-skip {producer_skip}");
+            }
+            ui.label(RichText::new(text).small().color(YELLOW))
                 .on_hover_text(tr!("El equipo no da abasto: prueba a bajar la resolución o los FPS en Ajustes › Vídeo", "This computer can't keep up: try a lower resolution or FPS in Settings › Video"));
         }
     }
@@ -2279,6 +2294,7 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let _p = crate::profiler::scope("ui/logic");
         self.poll(ctx);
         self.save_changed_settings();
         let hidden = preview_hidden(ctx.input(|i| i.viewport().visible()), self.last_drawn.elapsed());
@@ -2308,6 +2324,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _p = crate::profiler::scope("ui/frame");
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
         self.update_texture(&ctx);
@@ -2325,6 +2342,7 @@ impl eframe::App for App {
             .show(ui, |ui| self.preview_area(ui));
         self.settings_dialog(&ctx);
         self.update_dialog(&ctx);
+        self.profiler.show(&ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -3025,6 +3043,7 @@ mod tests {
             status: None,
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
+            profiler: Default::default(),
             actions: Arc::new(Mutex::new(Vec::new())),
             hotkeys: None,
             hotkeys_bound: false,

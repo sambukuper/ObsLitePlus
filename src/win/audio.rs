@@ -107,6 +107,7 @@ fn stream(kind: InputKind, device_id: Option<&str>, shared: &InputShared, follow
         }
         let usable = raw.len() / 4 * 4;
         if usable > 0 {
+            let _p = crate::profiler::scope("audio/capture_packets");
             let bytes: Vec<u8> = raw.drain(..usable).collect();
             shared.deliver(bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect());
             last_sound = Instant::now();

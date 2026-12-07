@@ -9,6 +9,7 @@ mod capture;
 mod config;
 mod media;
 mod mp4;
+mod profiler;
 mod hotkeys;
 mod tray;
 mod update;
