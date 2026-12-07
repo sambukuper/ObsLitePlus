@@ -1,14 +1,14 @@
 # cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
 
 [graph]
-# obs-lite builds for Windows only; ignore dependencies of other platforms.
+# obs-lite-plus builds for Windows only; ignore dependencies of other platforms.
 targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
 # Fail on any RustSec advisory (vulnerable, unmaintained, unsound or yanked).
 
 [licenses]
-# Every license here is compatible with distributing obs-lite under MIT.
+# Every license here is compatible with distributing obs-lite-plus under MIT.
 # Keep in sync with `accepted` in about.toml.
 allow = [
     "Apache-2.0",

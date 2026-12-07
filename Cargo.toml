@@ -1,11 +1,11 @@
 [package]
-name = "obs-lite"
+name = "obs-lite-plus"
 version = "0.9.8"
 edition = "2024"
 rust-version = "1.95"
 description = "Lightweight screen recorder for Windows"
 license = "MIT"
-repository = "https://github.com/25Dark25/ObsLite"
+repository = "https://github.com/sambukuper/ObsLitePlus"
 
 [dependencies]
 dirs = "7.0.0"

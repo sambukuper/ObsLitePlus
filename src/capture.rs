@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn png_round_trips() {
-        let path = std::env::temp_dir().join(format!("obs-lite-test-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("obs-lite-plus-test-{}.png", std::process::id()));
         let rgba = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
         write_png(&path, 2, 2, &rgba).unwrap();
         let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()));

@@ -91,7 +91,7 @@ struct Recording;
 /// Updating this copy with the new release's installer (installed copies only).
 enum Updating {
     No,
-    /// The installer is being downloaded and checked; then Obs Lite closes to run it.
+    /// The installer is being downloaded and checked; then ObsLitePlus closes to run it.
     Downloading(Receiver<Result<PathBuf, String>>),
     /// Why it could not be done; the dialog then links to the website instead.
     Failed(String),
@@ -337,14 +337,14 @@ impl App {
         if let Some(e) = hotkey_error {
             app.set_status(tr!("Atajos globales no disponibles: {}", "Global hotkeys unavailable: {}", e), None, true);
         }
-        // Another Obs Lite may still be writing that recording.
+        // Another ObsLitePlus may still be writing that recording.
         if crate::config::first_instance() {
             app.recover_last_recording();
         }
         app
     }
 
-    /// A recording Obs Lite was writing when it stopped (a crash, a power cut) is still a
+    /// A recording ObsLitePlus was writing when it stopped (a crash, a power cut) is still a
     /// fragmented MP4: make it a regular one. A finished recording is left as it is.
     fn recover_last_recording(&mut self) {
         let Some(path) = self.config.last_recording.take() else { return };
@@ -354,14 +354,14 @@ impl App {
                 let shown = crate::platform::sys::display_path(&path);
                 self.set_status(tr!("Se recuperó la grabación interrumpida '{}'", "Recovered the interrupted recording '{}'", shown.display()), Some(path), false);
             }
-            // Another Obs Lite is still writing it: kept, in case that one stops before finishing it.
+            // Another ObsLitePlus is still writing it: kept, in case that one stops before finishing it.
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => self.config.last_recording = Some(path),
             _ => {}
         }
     }
 
     /// `path` was finished whole: there is nothing to repair at the next start. Saved with the
-    /// settings on exit; if Obs Lite stops before that, the repair finds a regular file.
+    /// settings on exit; if ObsLitePlus stops before that, the repair finds a regular file.
     fn recording_finished(&mut self, path: &Path) {
         if self.config.last_recording.as_deref() == Some(path) {
             self.config.last_recording = None;
@@ -668,7 +668,7 @@ impl App {
         session.shared.outputs.lock().unwrap().start_file(path.clone());
         *recording = Some(Recording);
         self.status = None;
-        // Saved now, so the next start can repair the file if Obs Lite stops while writing it.
+        // Saved now, so the next start can repair the file if ObsLitePlus stops while writing it.
         self.config.last_recording = Some(path);
         self.save_settings();
     }
@@ -686,8 +686,8 @@ impl App {
     fn output_dir_problem(&self) -> Option<String> {
         crate::platform::sys::volatile(&self.config.output_dir).then(|| {
             tr!(
-                "La ruta de grabación no está compartida con Obs Lite: lo que se guardara ahí se perdería al cerrarlo. Elige la carpeta con Examinar.",
-                "The recording path is not shared with Obs Lite: anything saved there would be lost when it closes. Choose the folder with Browse."
+                "La ruta de grabación no está compartida con ObsLitePlus: lo que se guardara ahí se perdería al cerrarlo. Elige la carpeta con Examinar.",
+                "The recording path is not shared with ObsLitePlus: anything saved there would be lost when it closes. Choose the folder with Browse."
             )
             .to_owned()
         })
@@ -1009,7 +1009,7 @@ impl App {
                         }
                         self.update_dialog = release.as_ref().is_some_and(|r| manual || self.config.skipped_version.as_ref() != Some(&r.version));
                         if manual && release.is_none() {
-                            self.set_status(tr!("Obs Lite está actualizado.", "Obs Lite is up to date."), None, false);
+                            self.set_status(tr!("ObsLitePlus está actualizado.", "ObsLitePlus is up to date."), None, false);
                         } else if manual && self.status.as_ref().is_some_and(|s| s.text == tr!("Buscando actualizaciones…", "Checking for updates…")) {
                             // The dialog opens, and the status bar's link names the new version.
                             self.status = None;
@@ -1272,7 +1272,7 @@ impl App {
     }
 
     /// Saves the settings once a second when they changed (a volume, a mute, the region…):
-    /// signing out or shutting down Windows ends Obs Lite without its exit, which saved them.
+    /// signing out or shutting down Windows ends ObsLitePlus without its exit, which saved them.
     fn save_changed_settings(&mut self) {
         if !self.settings_dirty {
             return;
@@ -2071,8 +2071,8 @@ impl App {
                 ui.heading(tr!("Nueva versión disponible", "New version available"));
                 ui.add_space(8.0);
                 ui.label(tr!(
-                    "Ya está disponible Obs Lite {}. Tienes la {}.",
-                    "Obs Lite {} is available. You have {}.",
+                    "Ya está disponible ObsLitePlus {}. Tienes la {}.",
+                    "ObsLitePlus {} is available. You have {}.",
                     release.version,
                     env!("CARGO_PKG_VERSION")
                 ));
@@ -2083,7 +2083,7 @@ impl App {
                     }
                     _ if installer.is_some() => {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(tr!("Obs Lite se cierra, se actualiza y se vuelve a abrir.", "Obs Lite closes, updates and opens again.")).color(TEXT_MUTED));
+                        ui.label(RichText::new(tr!("ObsLitePlus se cierra, se actualiza y se vuelve a abrir.", "ObsLitePlus closes, updates and opens again.")).color(TEXT_MUTED));
                     }
                     _ => {}
                 }
@@ -2143,7 +2143,7 @@ impl App {
             });
             self.updating = Updating::Downloading(rx);
         }
-        // While downloading, Escape or a click outside does not close it: it closes Obs Lite.
+        // While downloading, Escape or a click outside does not close it: it closes ObsLitePlus.
         if response.should_close() && !downloading {
             self.update_dialog = false;
         }
@@ -2185,7 +2185,7 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
                 ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
                 ui.end_row();
                 ui.label(tr!("Captura", "Capture"));
-                ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar Obs Lite de la captura de pantalla", "Hide Obs Lite from screen capture"));
+                ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar ObsLitePlus de la captura de pantalla", "Hide ObsLitePlus from screen capture"));
                 ui.end_row();
             });
         }
@@ -2289,7 +2289,7 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
                 }
             });
             ui.add_space(6.0);
-            ui.label(RichText::new(tr!("Funcionan aunque Obs Lite esté minimizado o en segundo plano.", "They work even when Obs Lite is minimized or in the background.")).small().color(TEXT_MUTED));
+            ui.label(RichText::new(tr!("Funcionan aunque ObsLitePlus esté minimizado o en segundo plano.", "They work even when ObsLitePlus is minimized or in the background.")).small().color(TEXT_MUTED));
         }
     }
 }
@@ -2444,7 +2444,7 @@ fn unused_name(dir: &Path, stem: &str, ext: &str, named: &mut HashSet<PathBuf>) 
     path
 }
 
-/// A typed recording path that is empty or relative would put recordings wherever Obs Lite was
+/// A typed recording path that is empty or relative would put recordings wherever ObsLitePlus was
 /// started from: the previous folder is kept instead.
 fn typed_output_dir(typed: PathBuf, previous: &Path) -> PathBuf {
     if typed.is_absolute() { typed } else { previous.to_owned() }
@@ -2826,7 +2826,7 @@ fn device_combo(ui: &mut egui::Ui, id: &str, enabled: &mut bool, device: &mut Op
 
 /// Sets the interface language and the fonts it needs. The bundled fonts have no Chinese or
 /// Japanese characters, so those take the system's; without one the text would be empty boxes,
-/// so Obs Lite shows in English and says why.
+/// so ObsLitePlus shows in English and says why.
 fn apply_language(
     ctx: &egui::Context,
     choice: Option<Language>,
@@ -2844,7 +2844,7 @@ fn apply_language(
     }
     ctx.set_fonts(fonts);
     i18n::set(if found { language } else { Language::English });
-    (!found).then(|| format!("No font with {} characters was found, so Obs Lite shows in English.", language.english_name()))
+    (!found).then(|| format!("No font with {} characters was found, so ObsLitePlus shows in English.", language.english_name()))
 }
 
 fn apply_theme(ctx: &egui::Context) {
@@ -3090,7 +3090,7 @@ mod tests {
 
     #[test]
     fn exit_waits_for_the_screenshot_being_written() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-shot-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-shot-{}", std::process::id()));
         let mut app = test_app();
         app.config.output_dir = dir.clone();
         app.save_screenshot(&egui::Context::default(), 2, 2, vec![255; 2 * 2 * 4]);
@@ -3128,21 +3128,21 @@ mod tests {
         let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = test_app();
         app.saved_settings = serde_json::to_string(&app.config).unwrap();
-        // Signing out or shutting down Windows ends Obs Lite without its exit, which saved them.
+        // Signing out or shutting down Windows ends ObsLitePlus without its exit, which saved them.
         app.config.mic_muted = true;
         app.config.system_volume = 0.25;
         app.settings_dirty = true;
         app.settings_checked -= Duration::from_secs(2);
         app.save_changed_settings();
         let saved = Config::load();
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("obs-lite-test-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("obs-lite-plus-test-{}", std::process::id())));
         assert!(saved.mic_muted && saved.system_volume == 0.25, "not saved");
     }
 
     #[test]
     fn a_failed_background_save_is_retried_without_another_edit() {
         let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("obs-lite-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-test-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut app = test_app();
         assert!(app.config.save());
@@ -3313,7 +3313,7 @@ mod tests {
     #[test]
     fn application_audio_follows_the_application_to_its_new_process() {
         // (process captured, process of that application running now, capture failed)
-        assert!(app_audio_stale(None, Some(2), false), "started after obs-lite");
+        assert!(app_audio_stale(None, Some(2), false), "started after obs-lite-plus");
         assert!(app_audio_stale(Some(1), Some(2), false), "restarted: a new process");
         assert!(app_audio_stale(Some(1), None, false), "exited: desktop audio must take it back");
         assert!(app_audio_stale(Some(1), Some(1), true), "its capture failed");
@@ -3458,7 +3458,7 @@ mod tests {
         i18n::set(Language::English);
         let ctx = egui::Context::default();
         for (result, expected, error) in [
-            (Some(Ok(None)), "Obs Lite is up to date.", false),
+            (Some(Ok(None)), "ObsLitePlus is up to date.", false),
             (Some(Err("offline".into())), "Could not check for updates: offline", true),
             (None, "Could not check for updates: The update check stopped.", true),
         ] {
@@ -3604,7 +3604,7 @@ mod tests {
     #[test]
     fn a_recording_cut_short_is_repaired_at_start_up() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("obs-lite-recover-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-recover-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cut.mp4");
         // Writing stopped inside the last fragment's data.
@@ -3779,7 +3779,7 @@ mod tests {
 
     #[test]
     fn outputs_named_in_the_same_second_get_different_names() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-names-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-names-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let name = |n: &str| dir.join(n);
         let mut named = HashSet::new();
@@ -3953,7 +3953,7 @@ mod tests {
     #[test]
     fn the_webcam_is_pasted_on_a_screenshot_of_any_size() {
         let frame = CameraFrame { width: 4, height: 3, bgra: [10, 20, 30, 255].repeat(12) };
-        // A window 1 pixel wide or high crashed Obs Lite on the screenshot.
+        // A window 1 pixel wide or high crashed ObsLitePlus on the screenshot.
         for (width, height) in [(1, 1), (1, 500), (500, 1), (2, 2), (640, 360)] {
             let mut rgba = vec![0; width as usize * height as usize * 4];
             paste_camera(&mut rgba, width, height, &frame, Place::default());
