@@ -3,11 +3,11 @@
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/25Dark25/ObsLite/security/advisories/new).
+[GitHub private vulnerability reporting](https://github.com/sambukuper/ObsLitePlus/security/advisories/new).
 **Do not open a public issue.**
 
-Please include the obs-lite version (or commit), your Windows version,
-the steps to reproduce and what an attacker gains. obs-lite is maintained by one person on
+Please include the obs-lite-plus version (or commit), your Windows version,
+the steps to reproduce and what an attacker gains. obs-lite-plus is maintained by one person on
 a best-effort basis, so there is no guaranteed response time; you will get an answer in the
 advisory thread.
 
@@ -17,9 +17,9 @@ Only the latest release receives fixes.
 
 ## Scope
 
-obs-lite is a local desktop application. On Windows it runs with the privileges of the user who
+obs-lite-plus is a local desktop application. On Windows it runs with the privileges of the user who
 starts it. The portable zip needs no installation; the MSI installs for the current user under
-`%LOCALAPPDATA%\Programs\obs-lite`, with a Start menu shortcut and an optional desktop shortcut.
+`%LOCALAPPDATA%\Programs\ObsLitePlus`, with a Start menu shortcut and an optional desktop shortcut.
 When notifications are enabled, the app also registers its notification identity under `HKCU`.
 While push-to-talk is set to Right Alt or Right Ctrl alone, Windows sends the app every key going
 down or up (raw input); it looks only at that key and keeps nothing.
@@ -28,10 +28,10 @@ The optional start-up update check makes an HTTPS request to `api.github.com` fo
 release (Settings › General turns it off). On Windows, *File › Check for updates…* also makes
 that request when the user asks, independently of the start-up preference. The notice links to
 the website. An installed copy also offers *Update now*: only when the user asks, it downloads the release's MSI from GitHub,
-checks its SHA-256 against the digest in the API response, and runs it after Obs Lite closes.
+checks its SHA-256 against the digest in the API response, and runs it after ObsLitePlus closes.
 The portable copy links to the download page instead.
 
-It reads settings from `%APPDATA%\obs-lite\settings.json`, or a `settings.json` next to the
+It reads settings from `%APPDATA%\obs-lite-plus\settings.json`, or a `settings.json` next to the
 executable for a portable copy, and reads the update response. It writes MP4 and PNG files to
 the folder chosen in Settings; *File › Export Settings* also writes settings to a user-chosen
 file. At start-up it repairs the last recording named in `settings.json` if it was cut short:
@@ -54,12 +54,12 @@ Out of scope:
 - That recordings are unencrypted files containing whatever was on screen; that is what the program
   is for.
 - Bugs in Windows, GPU drivers or third-party crates,
-  unless obs-lite uses them incorrectly. Report those upstream; tell us if obs-lite needs to update
+  unless obs-lite-plus uses them incorrectly. Report those upstream; tell us if obs-lite-plus needs to update
   or work around them.
 
 ## Audit status
 
-obs-lite has not been audited. Most of the code was written with an AI coding assistant and has had
+obs-lite-plus has not been audited. Most of the code was written with an AI coding assistant and has had
 no independent review. It uses `unsafe` Rust to call Windows APIs directly (Direct3D 11, Media
 Foundation, COM and a few Win32 functions), all in `src/win/`. Dependencies are
 checked for RustSec advisories and licenses with `cargo deny` on every pull request.

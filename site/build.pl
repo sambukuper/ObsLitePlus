@@ -15,7 +15,7 @@ use File::Path qw(make_path);
 
 my $out = shift or die "usage: build.pl OUT_DIR\n";
 my $src = dirname(__FILE__);
-my $site = 'https://25dark25.github.io/ObsLite/';
+my $site = 'https://sambukuper.github.io/ObsLitePlus/';
 my %env = map { $_ => ($ENV{$_} // die "missing $_\n") } qw(VERSION DATE MSI_MB ZIP_MB MSI_SHA ZIP_SHA);
 
 # Code, folder, hreflang, Open Graph locale, short label for the menu.
@@ -109,7 +109,7 @@ for my $l (@langs) {
 // browser's languages the site has; English, this page, stays.
 (function () {
   var pages = $pages, chosen = null;
-  try { chosen = localStorage.getItem("obslite-lang"); } catch (e) {}
+  try { chosen = localStorage.getItem("obsliteplus-lang"); } catch (e) {}
   var langs = chosen ? [chosen] : (navigator.languages || [navigator.language || ""]);
   for (var i = 0; i < langs.length; i++) {
     var l = String(langs[i]).toLowerCase();

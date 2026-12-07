@@ -118,13 +118,13 @@ impl Tray {
         self.save_replay.set_text(tr!("Guardar repetición", "Save Replay"));
         self.save_replay.set_enabled(state.replay);
         self.screenshot.set_text(tr!("Hacer captura de pantalla", "Take Screenshot"));
-        self.show.set_text(tr!("Mostrar Obs Lite", "Show Obs Lite"));
+        self.show.set_text(tr!("Mostrar ObsLitePlus", "Show ObsLitePlus"));
         self.exit.set_text(tr!("Salir", "Exit"));
         let tooltip = match (state.recording, state.paused, state.replay) {
-            (true, true, _) => tr!("Obs Lite · En pausa", "Obs Lite · Paused"),
-            (true, false, _) => tr!("Obs Lite · Grabando", "Obs Lite · Recording"),
-            (false, _, true) => tr!("Obs Lite · Búfer de repetición", "Obs Lite · Replay Buffer"),
-            _ => "Obs Lite",
+            (true, true, _) => tr!("ObsLitePlus · En pausa", "ObsLitePlus · Paused"),
+            (true, false, _) => tr!("ObsLitePlus · Grabando", "ObsLitePlus · Recording"),
+            (false, _, true) => tr!("ObsLitePlus · Búfer de repetición", "ObsLitePlus · Replay Buffer"),
+            _ => "ObsLitePlus",
         };
         let _ = self.icon.set_tooltip(Some(tooltip));
         let icon = if state.recording {

@@ -1,4 +1,4 @@
-//! Persistent user settings stored as JSON in %APPDATA%\obs-lite\settings.json, or in a
+//! Persistent user settings stored as JSON in %APPDATA%\obs-lite-plus\settings.json, or in a
 //! settings.json next to the executable when there is one (a portable copy).
 
 use std::fs::{self, File};
@@ -187,7 +187,7 @@ pub const MAX_VOLUME: f32 = 2.0;
 pub struct Config {
     /// `None` follows the Windows display language.
     pub language: Option<Language>,
-    /// Keep the obs-lite window out of every capture, including its own preview.
+    /// Keep the obs-lite-plus window out of every capture, including its own preview.
     pub hide_from_capture: bool,
     /// Minimizing hides the window; the tray icon brings it back.
     pub minimize_to_tray: bool,
@@ -233,9 +233,9 @@ pub struct Config {
     pub hotkeys: Hotkeys,
     /// Seconds the replay buffer keeps.
     pub replay_seconds: u32,
-    /// The last recording started, repaired at start-up in case obs-lite stopped while writing it.
+    /// The last recording started, repaired at start-up in case obs-lite-plus stopped while writing it.
     pub last_recording: Option<PathBuf>,
-    /// `last_recording` as this obs-lite last read or wrote it (see `save_to`).
+    /// `last_recording` as this obs-lite-plus last read or wrote it (see `save_to`).
     #[serde(skip)]
     last_recording_on_disk: Option<PathBuf>,
 }
@@ -281,14 +281,14 @@ impl Default for Config {
     }
 }
 
-/// Where the settings are, decided once at start: a `settings.json` next to obs-lite makes it
+/// Where the settings are, decided once at start: a `settings.json` next to obs-lite-plus makes it
 /// portable, its settings kept with it; otherwise the user's config folder.
 fn path() -> Option<&'static Path> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(|| {
         // Tests never touch the user's settings.
         if cfg!(test) {
-            return Some(std::env::temp_dir().join(format!("obs-lite-test-{}", std::process::id())).join("settings.json"));
+            return Some(std::env::temp_dir().join(format!("obs-lite-plus-test-{}", std::process::id())).join("settings.json"));
         }
         std::env::current_exe().ok().and_then(|exe| portable(&exe)).or_else(usual_path)
     })
@@ -297,7 +297,7 @@ fn path() -> Option<&'static Path> {
 
 /// The settings file in the user's config folder.
 fn usual_path() -> Option<PathBuf> {
-    Some(dirs::config_dir()?.join("obs-lite").join("settings.json"))
+    Some(dirs::config_dir()?.join("obs-lite-plus").join("settings.json"))
 }
 
 /// The `settings.json` next to the executable `exe`, if there is one.
@@ -321,8 +321,8 @@ impl Config {
         path().map_or_else(Self::default, Self::load_from)
     }
 
-    /// Writes the settings in use to `target`, for a backup or another copy of Obs Lite (as the
-    /// `settings.json` next to a portable `obs-lite.exe`). A recording to repair stays with this
+    /// Writes the settings in use to `target`, for a backup or another copy of ObsLitePlus (as the
+    /// `settings.json` next to a portable `obs-lite-plus.exe`). A recording to repair stays with this
     /// copy, unless `target` is its own settings file.
     pub fn export_to(&mut self, target: &Path) -> std::io::Result<()> {
         self.export_with_settings(target, path())
@@ -357,7 +357,7 @@ impl Config {
     }
 
     /// Settings edited by hand brought within limits: a replay buffer of a day would fill
-    /// the memory, and a relative folder would put recordings wherever obs-lite was started from.
+    /// the memory, and a relative folder would put recordings wherever obs-lite-plus was started from.
     fn within_range(mut self) -> Self {
         self.replay_seconds = self.replay_seconds.clamp(5, 600);
         self.fps = self.fps.clamp(1, 240);
@@ -390,7 +390,7 @@ impl Config {
         path().is_some_and(|p| self.save_to(p).is_ok())
     }
 
-    /// Another obs-lite may run with the same settings and have started a recording since this
+    /// Another obs-lite-plus may run with the same settings and have started a recording since this
     /// one read them: its `last_recording` is kept, unless this one started a recording since
     /// (the newer one), or cleared the very recording still saved there.
     fn save_to(&mut self, path: &Path) -> std::io::Result<()> {
@@ -425,13 +425,13 @@ fn write_replacing(path: &Path, data: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// The new file `write_replacing` writes first: one per process, as another obs-lite saving at the
+/// The new file `write_replacing` writes first: one per process, as another obs-lite-plus saving at the
 /// same moment would otherwise write into the same one and leave a mix of both.
 fn new_file(path: &Path) -> PathBuf {
     path.with_extension(format!("{}.new", std::process::id()))
 }
 
-/// Whether no other obs-lite runs with these settings: the first holds a lock on a file next to
+/// Whether no other obs-lite-plus runs with these settings: the first holds a lock on a file next to
 /// them until it exits. Only that one repairs a recording cut short, which another may still be
 /// writing.
 pub fn first_instance() -> bool {
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn another_instance_does_not_lose_the_recording_to_repair() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-two-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-two-{}", std::process::id()));
         let file = dir.join("settings.json");
         Config::default().save_to(&file).unwrap();
         let (mut first, mut second) = (Config::load_from(&file), Config::load_from(&file));
@@ -472,11 +472,11 @@ mod tests {
 
     #[test]
     fn the_newest_recording_and_a_repair_are_saved() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-repair-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-repair-{}", std::process::id()));
         let file = dir.join("settings.json");
         let mut config = Config { last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
         config.save_to(&file).unwrap();
-        // The first obs-lite repairs the recording cut short; another one records meanwhile.
+        // The first obs-lite-plus repairs the recording cut short; another one records meanwhile.
         let (mut first, mut second) = (Config::load_from(&file), Config::load_from(&file));
         first.last_recording = None;
         second.last_recording = Some(PathBuf::from("new.mp4"));
@@ -497,7 +497,7 @@ mod tests {
 
     #[test]
     fn only_one_process_holds_the_instance_lock() {
-        let path = std::env::temp_dir().join(format!("obs-lite-lock-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("obs-lite-plus-lock-{}", std::process::id()));
         let held = try_lock(&path).expect("free at first");
         // A second open file is what a second process would have.
         assert!(try_lock(&path).is_none());
@@ -508,7 +508,7 @@ mod tests {
 
     #[test]
     fn settings_are_replaced_whole() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-settings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-settings-{}", std::process::id()));
         let path = dir.join("settings.json");
         write_replacing(&path, b"old").unwrap();
         write_replacing(&path, b"new").unwrap();
@@ -523,7 +523,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_does_not_forget_the_recording_before_a_retry() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-retry-save-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-retry-save-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config::default();
         config.save_to(&path).unwrap();
@@ -541,7 +541,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_does_not_replace_a_newer_recording_from_another_instance() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-retry-other-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-retry-other-{}", std::process::id()));
         let path = dir.join("settings.json");
         let (mut first, mut second) = (Config::default(), Config::default());
         second.last_recording = Some(PathBuf::from("one.mp4"));
@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn a_failed_save_retries_clearing_a_repaired_recording() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-retry-clear-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-retry-clear-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config { last_recording: Some(PathBuf::from("repaired.mp4")), ..Config::default() };
         config.save_to(&path).unwrap();
@@ -630,7 +630,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_settings_file_is_kept_aside() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-bad-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-bad-{}", std::process::id()));
         let path = dir.join("settings.json");
         // A hand edit that left a missing quote.
         write_replacing(&path, br#"{"fps": 30, "output_dir": "D:\Videos}"#).unwrap();
@@ -645,8 +645,8 @@ mod tests {
 
     #[test]
     fn exported_settings_next_to_the_executable_make_it_portable() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-portable-{}", std::process::id()));
-        let exe = dir.join("obs-lite.exe");
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-portable-{}", std::process::id()));
+        let exe = dir.join("obs-lite-plus.exe");
         fs::create_dir_all(&dir).unwrap();
         let without = portable(&exe);
         // Exported there: the same settings, without the recording this copy has to repair.
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn exporting_to_a_folder_that_cannot_be_written_says_so() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-export-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-export-{}", std::process::id()));
         // A folder where the file should go: it cannot be replaced by a file.
         fs::create_dir_all(dir.join("settings.json")).unwrap();
         let exported = Config::default().export_to(&dir.join("settings.json"));
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn exporting_over_the_settings_in_use_reports_failure_and_keeps_recovery_state() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-export-own-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-export-own-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut config = Config { fps: 30, last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
         config.save_to(&path).unwrap();
@@ -697,7 +697,7 @@ mod tests {
 
     #[test]
     fn exporting_through_a_path_alias_preserves_the_recording_to_repair() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-export-alias-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-export-alias-{}", std::process::id()));
         fs::create_dir_all(dir.join("nested")).unwrap();
         let path = dir.join("settings.json");
         let mut aliases = vec![dir.join("nested").join("..").join("settings.json")];
@@ -723,7 +723,7 @@ mod tests {
 
     #[test]
     fn settings_edited_by_hand_stay_within_limits() {
-        let dir = std::env::temp_dir().join(format!("obs-lite-range-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-range-{}", std::process::id()));
         let path = dir.join("settings.json");
         let absolute = std::env::temp_dir().join("recordings");
         let load = |json: String| {
@@ -734,7 +734,7 @@ mod tests {
         let huge = load(r#"{"replay_seconds": 1, "fps": 3000000000, "preview_fps": 240, "system_volume": -1.0, "output_dir": "videos"}"#.to_owned());
         let fine = load(serde_json::json!({"replay_seconds": 90, "fps": 30, "mic_volume": 0.5, "output_dir": absolute}).to_string());
         fs::remove_dir_all(&dir).unwrap();
-        // A day of video in memory, and recordings wherever obs-lite was started from.
+        // A day of video in memory, and recordings wherever obs-lite-plus was started from.
         assert_eq!((wild.replay_seconds, wild.fps, wild.preview_fps, wild.mic_volume), (600, 1, 1, MAX_VOLUME));
         assert_eq!(wild.output_dir, Config::default().output_dir);
         assert_eq!((huge.replay_seconds, huge.fps, huge.preview_fps, huge.system_volume), (5, 240, 30, 0.0));

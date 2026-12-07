@@ -53,10 +53,10 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           New-Item -ItemType Directory pkg, dist | Out-Null
-          Copy-Item target/release/obs-lite.exe, LICENSE, THIRD-PARTY-LICENSES.html pkg
-          $zip = "dist/obs-lite-$version-portable-windows-x64.zip"
+          Copy-Item target/release/obs-lite-plus.exe, LICENSE, THIRD-PARTY-LICENSES.html pkg
+          $zip = "dist/obs-lite-plus-$version-portable-windows-x64.zip"
           Compress-Archive -Path pkg/* -DestinationPath $zip
-          $msi = "dist/obs-lite-$version-windows-x64.msi"
+          $msi = "dist/obs-lite-plus-$version-windows-x64.msi"
           installer/build.ps1 -BinDir pkg -Out $msi -Version $version
           foreach ($file in $zip, $msi) {
             "{0}  {1}" -f (Get-FileHash $file -Algorithm SHA256).Hash.ToLower(), (Split-Path $file -Leaf)
@@ -95,6 +95,6 @@ jobs:
           subject-checksums: dist/SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: obs-lite-${{ github.sha }}
+          name: obs-lite-plus-${{ github.sha }}
           path: dist/
           if-no-files-found: error

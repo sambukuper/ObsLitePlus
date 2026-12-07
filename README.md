@@ -1,15 +1,15 @@
-# Obs Lite Plus
+# ObsLitePlus
 
 Lightweight screen recorder for Windows, a small alternative to OBS Studio for recording:
 a single ~8 MB `.exe`, with no bundled browser. The interface
 follows OBS Studio, so OBS users find everything where they expect it.
 
-**Website and downloads: <https://25dark25.github.io/ObsLite/>** (in the same 11 languages as the app)
+**Website and downloads: <https://sambukuper.github.io/ObsLitePlus/>** (in the same 11 languages as the app)
 
-> **Obs Lite is an independent project.** It is not affiliated with, endorsed by or sponsored by
+> **ObsLitePlus is an independent project.** It is not affiliated with, endorsed by or sponsored by
 > the OBS Project or OBS Studio. "OBS" and "OBS Studio" are trademarks of their respective owners.
 
-![Obs Lite recording: the preview, the Sources, Audio Mixer and Controls docks, and the timer](docs/images/main-window.png)
+![ObsLitePlus recording: the preview, the Sources, Audio Mixer and Controls docks, and the timer](docs/images/main-window.png)
 
 ![Start Recording, a few seconds of recording, Stop Recording and the saved file](docs/images/record.gif)
 
@@ -22,11 +22,11 @@ Measured on Windows 11 on a laptop with an RTX 4060 GPU, encoding on its Intel i
 (Quick Sync), without a webcam; your numbers will vary. About 40 MB of the recording figure is the
 queue of converted frames that keeps the encoder from dropping frames when it briefly stalls.
 
-## Obs Lite vs OBS Studio
+## ObsLitePlus vs OBS Studio
 
-Obs Lite does one thing, record, and leaves out what it would need a much larger program for.
+ObsLitePlus does one thing, record, and leaves out what it would need a much larger program for.
 
-| | Obs Lite | OBS Studio |
+| | ObsLitePlus | OBS Studio |
 |---|---|---|
 | Record the screen or a window, with desktop audio and microphone | ✓ | ✓ |
 | Replay buffer | ✓ | ✓ |
@@ -40,7 +40,7 @@ Obs Lite does one thing, record, and leaves out what it would need a much larger
 | Formats | H.264 + AAC in MP4 | H.264, HEVC, AV1… in MP4, MKV, MOV… |
 | Interface languages | 11 | many |
 
-> **Status: early (0.9.8).** Obs Lite has been tested on Windows on a single machine
+> **Status: early (0.9.8).** ObsLitePlus has been tested on Windows on a single machine
 > (Windows 11, laptop with Intel and NVIDIA GPUs); see
 > [docs/TESTING.md](docs/TESTING.md) for what was and was not verified. It has
 > not had any security audit or independent code review. Most of the code was written with an AI
@@ -59,13 +59,13 @@ Obs Lite does one thing, record, and leaves out what it would need a much larger
 
 ## Quick start
 
-1. Download from [Releases](https://github.com/25Dark25/ObsLite/releases) and
+1. Download from [Releases](https://github.com/sambukuper/ObsLitePlus/releases) and
    [verify](#verifying-a-release) either:
-   - `obs-lite-X.Y.Z-windows-x64.msi`, the installer: it needs no administrator rights, installs
-     to `%LOCALAPPDATA%\Programs\obs-lite`, adds *Obs Lite* to the Start menu and, if you tick the
+   - `obs-lite-plus-X.Y.Z-windows-x64.msi`, the installer: it needs no administrator rights, installs
+     to `%LOCALAPPDATA%\Programs\ObsLitePlus`, adds *ObsLitePlus* to the Start menu and, if you tick the
      box, to the desktop. A newer `.msi` upgrades it in place; uninstall it from *Settings › Apps*.
-   - `obs-lite-X.Y.Z-portable-windows-x64.zip`, the portable version: unzip it anywhere and run
-     `obs-lite.exe`. There is nothing to install. To keep its settings in that folder too, see
+   - `obs-lite-plus-X.Y.Z-portable-windows-x64.zip`, the portable version: unzip it anywhere and run
+     `obs-lite-plus.exe`. There is nothing to install. To keep its settings in that folder too, see
      [Configuration](#configuration).
 2. Press *Start Recording* (*Iniciar Grabación* in Spanish), or `Ctrl+Alt+R`. By default it
    records the main display and desktop audio at 60 fps to your *Videos* folder.
@@ -77,7 +77,7 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
 
 - **Preview** on top and, below it, the **Sources**, **Audio Mixer** and **Controls** docks.
   Right-click the preview to take a screenshot, or untick *Enable Preview* to stop drawing it:
-  Obs Lite then uses about half the CPU while the window is open.
+  ObsLitePlus then uses about half the CPU while the window is open.
 - **Sources › +**: *Display Capture*, *Window Capture*, *Application Audio Capture* (the sound of
   one application, with its own mixer channel) or *Video Capture Device* (a webcam shown on the
   recording; drag it on the preview to move it, or its corner to resize it, also while recording,
@@ -92,7 +92,7 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
   letting it distort, and the mixer says so.
 - **Controls**: *Start Recording* (with a pause button next to it while recording), *Start Replay
   Buffer* (with a *Save Replay* button next to it while it runs), *Settings* and *Exit*.
-- **Settings**: *General* (language, minimize to tray, notifications, hide Obs Lite from capture), *Output*
+- **Settings**: *General* (language, minimize to tray, notifications, hide ObsLitePlus from capture), *Output*
   (recording path and quality, maximum replay time), *Audio* (devices, microphone noise suppression), *Video* (scaled
   output resolution, FPS and preview FPS) and *Hotkeys* (click a field and press the combination). *OK* applies,
   *Cancel* discards.
@@ -116,9 +116,9 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
 - **H.264 + AAC** to MP4, which plays everywhere: the GPU's hardware encoder (NVENC / Quick Sync /
   AMF through Media Foundation), or the Windows software encoder if the GPU has none. A keyframe
   every 2 s; BT.709 colours, signalled in the file.
-- **Recordings survive a crash**: the MP4 is written in fragments, so if Obs Lite or the PC stops
+- **Recordings survive a crash**: the MP4 is written in fragments, so if ObsLitePlus or the PC stops
   mid-recording (a crash, a power cut) the file keeps all but the last fraction of a second, and
-  the next time Obs Lite starts it turns that file into a regular MP4. A normal stop leaves a
+  the next time ObsLitePlus starts it turns that file into a regular MP4. A normal stop leaves a
   regular MP4.
 - **Constant frame rate** (30 or 60 fps), suitable for video editors. When the screen does not
   change the last frame is repeated; when the machine falls behind, slots are skipped and reported
@@ -139,18 +139,18 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
   screenshot, muting Mic/Aux and push-to-talk (Mic/Aux heard only while the hotkey is held; on
   Windows it can be Right Alt or Right Ctrl alone), from any application. Defaults: `Ctrl+Alt+R`
   and `Ctrl+Alt+P`.
-- **Hidden from capture**: like OBS's option, the Obs Lite window never appears in recordings or
+- **Hidden from capture**: like OBS's option, the ObsLitePlus window never appears in recordings or
   in its own preview.
 - **System tray icon**, with an option to minimize to the tray.
 - **Interface in English, Spanish, German, French, Italian, Polish, Brazilian Portuguese, Russian,
   Japanese and Chinese** (Simplified and Traditional). Brazilian Portuguese was translated by a
   user; all the others but English and Spanish are machine translations, so corrections are
   welcome: each language is one file in [src/i18n/](src/i18n/). Japanese and Chinese use the
-  system's font for those characters; without one, Obs Lite shows in English and says why.
+  system's font for those characters; without one, ObsLitePlus shows in English and says why.
 - **Update notice**: at start-up it asks GitHub for the latest release and, if there is a newer
   one, says so in a dialog (and in the status bar) with a link to the
-  [website](https://25dark25.github.io/ObsLite/), which offers the same kind of file: the
-  installer if Obs Lite was installed with it, otherwise the portable zip.
+  [website](https://sambukuper.github.io/ObsLitePlus/), which offers the same kind of file: the
+  installer if ObsLitePlus was installed with it, otherwise the portable zip.
   *File › Check for updates…* checks again, even with the start-up check off, and
   reports a failed check or that the app is up to date. It also shows a release you skipped.
   A copy installed with the installer also offers *Update now*: it downloads the new installer,
@@ -165,21 +165,21 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
 ## Configuration
 
 Everything is set from the interface (*Settings* and the docks) and saved in
-`%APPDATA%\obs-lite\settings.json`. Delete that file to go back to the defaults: main display,
+`%APPDATA%\obs-lite-plus\settings.json`. Delete that file to go back to the defaults: main display,
 cursor captured, desktop audio on, microphone off, 60 fps, native resolution, medium quality,
-output to the *Videos* folder, hotkeys `Ctrl+Alt+R` and `Ctrl+Alt+P`, Obs Lite hidden from capture,
+output to the *Videos* folder, hotkeys `Ctrl+Alt+R` and `Ctrl+Alt+P`, ObsLitePlus hidden from capture,
 notifications off, preview on, update check on, 20 s replay buffer.
 
 *File › Export Settings* saves a copy of the settings in use wherever you choose, as a backup or
-to take them to another copy of Obs Lite. To make the portable version fully portable, for example
-on a USB drive, save it as `settings.json` next to its `obs-lite.exe` (the portable version opens
+to take them to another copy of ObsLitePlus. To make the portable version fully portable, for example
+on a USB drive, save it as `settings.json` next to its `obs-lite-plus.exe` (the portable version opens
 that folder in the save window). From its next start, that copy keeps its settings there and leaves
-`%APPDATA%` alone. Without that file nothing changes. The folder must be one Obs Lite can write to,
+`%APPDATA%` alone. Without that file nothing changes. The folder must be one ObsLitePlus can write to,
 so not *Program Files*.
 
 With *Show notifications* on (*Settings › General*), a notification says when a recording, a replay
 or a screenshot has been saved. On Windows the app then registers its name for notifications in
-`HKCU\Software\Classes\AppUserModelId\io.github.25Dark25.ObsLite`; uninstalling removes it, and
+`HKCU\Software\Classes\AppUserModelId\io.github.sambukuper.ObsLitePlus`; uninstalling removes it, and
 with the portable version it can be deleted by hand.
 
 Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and screenshots likewise
@@ -189,7 +189,7 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
 
 - The hardware encoder takes 0.2–1 s to start; that span is not recorded (the status bar shows
   *Preparando…*).
-- Until Obs Lite starts again, a recording cut short by a crash or a power cut is a fragmented
+- Until ObsLitePlus starts again, a recording cut short by a crash or a power cut is a fragmented
   MP4: it plays, but some players show no duration and some editors may not open it. Only the
   last recording started is repaired; for any other, `ffmpeg -i in.mp4 -c copy out.mp4` turns it
   into a regular MP4.
@@ -201,63 +201,37 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
 - A PC without a GPU driver (for example a virtual machine without graphics acceleration) cannot
   record: colour conversion needs the GPU's video processor.
 - One display or window source plus an optional webcam. No streaming, scenes, video filters or other
-  codecs: Obs Lite only records.
+  codecs: ObsLitePlus only records.
 - Minimize to tray keeps the window minimized and removes its taskbar button (a hidden window would
   stop handling hotkeys); it still appears in Alt+Tab.
 - Noise suppression downmixes the microphone to mono.
 - With desktop audio set to a specific output device (not *Default*), desktop audio still includes
   the application captured on its own, so that application is heard twice. The application is
   chosen among applications with a window and found again by executable name; if it starts after
-  Obs Lite, its audio is picked up when the recording starts.
+  ObsLitePlus, its audio is picked up when the recording starts.
 - Hotkeys need Ctrl or Alt (F-keys excepted), and are off while Settings is open.
-  Push-to-talk can also be Right Alt or Right Ctrl alone; while it is, Obs Lite is told of every
+  Push-to-talk can also be Right Alt or Right Ctrl alone; while it is, ObsLitePlus is told of every
   key press (it looks only at that key), as Windows has no other way to watch a modifier key alone.
-- Neither the executable nor the installer has an Authenticode signature (they are signed with
-  OpenPGP instead), so Windows SmartScreen may warn before running them the first time and the
-  installer shows an unknown publisher.
-- The installer is per user: each Windows account that wants Obs Lite installs it. Uninstalling
-  keeps the settings in `%APPDATA%\obs-lite`.
+- Neither the executable nor the installer has an Authenticode signature, so Windows SmartScreen
+  may warn before running them the first time and the installer shows an unknown publisher.
+- The installer is per user: each Windows account that wants ObsLitePlus installs it. Uninstalling
+  keeps the settings in `%APPDATA%\obs-lite-plus`.
 - A replay starts at a keyframe (one every 2 s), so it is up to 2 s longer than the maximum
   replay time.
 
 ## Verifying a release
 
-Each release zip and installer has a detached signature (`.asc`) made with this
-OpenPGP key:
-
-```
-A7FC EDEA D7E6 C343 7312  284A 442D A687 E0FF 73EE
-```
-
-1. Import the key and check that the fingerprint matches the one above **and** the one published
-   in at least one other independent place (for example <https://github.com/25Dark25.gpg>):
-
-   ```sh
-   curl -sL https://github.com/25Dark25.gpg | gpg --import
-   gpg --fingerprint A7FCEDEAD7E6C3437312284A442DA687E0FF73EE
-   ```
-
-2. Verify the signature of the zip (or, the same way, of the `.msi`):
-
-   ```sh
-   gpg --verify obs-lite-0.9.8-portable-windows-x64.zip.asc obs-lite-0.9.8-portable-windows-x64.zip
-   ```
-
-   The output must say `Good signature` and show the fingerprint above.
-
-3. Optionally, compare the file's SHA-256 with the one in the release notes:
-   `sha256sum obs-lite-0.9.8-portable-windows-x64.zip`, or on Windows
-   `Get-FileHash obs-lite-0.9.8-portable-windows-x64.zip -Algorithm SHA256`.
-
-Releases after 0.8.0 also have a build provenance attestation from GitHub for each file. It shows
-that the file was built by this repository's *Release build* workflow, and from which commit. With
-the [GitHub CLI](https://cli.github.com/):
+Each release has a build provenance attestation from GitHub for each file. It shows that the
+file was built by this repository's *Release build* workflow, and from which commit. With the
+[GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify obs-lite-<version>-portable-windows-x64.zip -R 25Dark25/ObsLite
+gh attestation verify obs-lite-plus-<version>-portable-windows-x64.zip -R sambukuper/ObsLitePlus
 ```
 
-`gpg` ships with [Gpg4win](https://gpg4win.org/) and with Git for Windows.
+You can also compare a file's SHA-256 with the one in the release notes:
+`sha256sum obs-lite-plus-0.9.8-portable-windows-x64.zip`, or on Windows
+`Get-FileHash obs-lite-plus-0.9.8-portable-windows-x64.zip -Algorithm SHA256`.
 
 ## Development
 
@@ -265,15 +239,15 @@ Requires Rust 1.95 or later and the MSVC Build Tools with the Windows SDK (used 
 
 ```powershell
 cargo build --release
-.\target\release\obs-lite.exe
+.\target\release\obs-lite-plus.exe
 ```
 
 `--selftest` records the primary display plus desktop audio through the same pipeline as the app:
 
 ```powershell
-.\target\release\obs-lite.exe --selftest 6 test.mp4            # 6 s at 1080p60
-.\target\release\obs-lite.exe --selftest 6 test.mp4 pause 720  # pauses the middle third, 720p output
-.\target\release\obs-lite.exe --selftest 6 test.mp4 replay     # also saves the last 3 s as test-replay.mp4
+.\target\release\obs-lite-plus.exe --selftest 6 test.mp4            # 6 s at 1080p60
+.\target\release\obs-lite-plus.exe --selftest 6 test.mp4 pause 720  # pauses the middle third, 720p output
+.\target\release\obs-lite-plus.exe --selftest 6 test.mp4 replay     # also saves the last 3 s as test-replay.mp4
 ```
 
 It prints captured, encoded and dropped frame counts. The installer is built from a release build
@@ -323,5 +297,5 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 ## License
 
 [MIT](LICENSE). Each release also ships `THIRD-PARTY-LICENSES.html` with the licenses of the
-crates compiled into `obs-lite.exe`, generated with [cargo-about](https://github.com/EmbarkStudios/cargo-about)
+crates compiled into `obs-lite-plus.exe`, generated with [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo about generate --locked --fail about.hbs -o THIRD-PARTY-LICENSES.html`).

@@ -118,15 +118,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory pkg | Out-Null
-          Copy-Item target/release/obs-lite.exe, LICENSE pkg
+          Copy-Item target/release/obs-lite-plus.exe, LICENSE pkg
           # The licenses job checks the real file; the installer only needs one to package.
           Set-Content pkg/THIRD-PARTY-LICENSES.html '<p>placeholder</p>'
-          installer/build.ps1 -BinDir pkg -Out obs-lite.msi
-          installer/build.ps1 -BinDir pkg -Out obs-lite-newer.msi -Version 255.0.0
-          wix msi validate obs-lite.msi
+          installer/build.ps1 -BinDir pkg -Out obs-lite-plus.msi
+          installer/build.ps1 -BinDir pkg -Out obs-lite-plus-newer.msi -Version 255.0.0
+          wix msi validate obs-lite-plus.msi
       - name: Install, upgrade and uninstall
         shell: pwsh
-        run: installer/test.ps1 -Msi obs-lite.msi -UpgradeMsi obs-lite-newer.msi
+        run: installer/test.ps1 -Msi obs-lite-plus.msi -UpgradeMsi obs-lite-plus-newer.msi
 
   # Single stable check for the branch ruleset: fails if any job above failed,
   # was cancelled or was skipped.

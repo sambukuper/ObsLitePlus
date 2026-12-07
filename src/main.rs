@@ -40,12 +40,12 @@ fn main() -> eframe::Result {
 
     let icon = eframe::egui::IconData { rgba: ICON_RGBA.to_vec(), width: 64, height: 64 };
     let viewport = eframe::egui::ViewportBuilder::default()
-        .with_title("Obs Lite")
+        .with_title("ObsLitePlus")
         .with_icon(icon)
         .with_inner_size([1180.0, 800.0])
         .with_min_inner_size([900.0, 620.0]);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    let result = eframe::run_native("obs-lite", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
+    let result = eframe::run_native("obs-lite-plus", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
     // After the window and everything in it are gone, the installer can replace this copy.
     update::run_pending_install();
     result

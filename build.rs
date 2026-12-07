@@ -110,8 +110,8 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon(ico_path.to_str().unwrap());
-        res.set("FileDescription", "obs-lite");
-        res.set("ProductName", "obs-lite");
+        res.set("FileDescription", "obs-lite-plus");
+        res.set("ProductName", "obs-lite-plus");
         res.compile().expect("embed Windows resources");
     }
 }

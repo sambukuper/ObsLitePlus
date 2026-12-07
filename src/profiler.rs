@@ -382,7 +382,7 @@ impl View {
 
     fn report(&self) -> String {
         let mut out = format!(
-            "Obs Lite profile, last {} s\n{}\n",
+            "ObsLitePlus profile, last {} s\n{}\n",
             self.window_secs,
             self.summary()
         );

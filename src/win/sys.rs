@@ -146,7 +146,7 @@ pub fn open_url(url: &str) {
     });
 }
 
-/// Explorer from the Windows folder. Found by name, it would be looked for first in obs-lite's
+/// Explorer from the Windows folder. Found by name, it would be looked for first in obs-lite-plus's
 /// own folder, which for the portable build may be a downloads folder.
 fn explorer() -> Command {
     use windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
@@ -199,7 +199,7 @@ fn http_client() -> windows::core::Result<windows::Web::Http::HttpClient> {
     init_com();
     let client = windows::Web::Http::HttpClient::new()?;
     // GitHub's API rejects requests without a User-Agent.
-    let agent = concat!("obs-lite/", env!("CARGO_PKG_VERSION"));
+    let agent = concat!("obs-lite-plus/", env!("CARGO_PKG_VERSION"));
     client.DefaultRequestHeaders()?.TryAppendWithoutValidation(&HSTRING::from("User-Agent"), &HSTRING::from(agent))?;
     Ok(client)
 }
@@ -273,9 +273,9 @@ fn show_toast(text: &str) -> windows::core::Result<()> {
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     use windows::core::HSTRING;
 
-    const AUMID: &str = "io.github.25Dark25.ObsLite";
+    const AUMID: &str = "io.github.sambukuper.ObsLitePlus";
     static REGISTERED: Once = Once::new();
-    REGISTERED.call_once(|| register_aumid(AUMID, "Obs Lite"));
+    REGISTERED.call_once(|| register_aumid(AUMID, "ObsLitePlus"));
 
     let xml = format!("<toast><visual><binding template=\"ToastGeneric\"><text>{}</text></binding></visual></toast>", escape_xml(text));
     let doc = XmlDocument::new()?;
@@ -331,7 +331,7 @@ fn escape_xml(s: &str) -> String {
     out
 }
 
-/// System32, so that cmd and msiexec are never looked for in obs-lite's own folder first.
+/// System32, so that cmd and msiexec are never looked for in obs-lite-plus's own folder first.
 fn system_dir() -> Option<PathBuf> {
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     let mut dir = [0u16; 260];
@@ -504,8 +504,8 @@ mod tests {
 
     #[test]
     fn the_installer_is_not_run_from_a_path_cmd_would_change() {
-        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\obs-lite\obs-lite.exe");
-        assert!(install_and_restart(Path::new(r"C:\Temp\100%TEMP%\obs-lite-update.msi"), exe).is_err());
+        let exe = Path::new(r"C:\Users\Ana\AppData\Local\Programs\ObsLitePlus\obs-lite-plus.exe");
+        assert!(install_and_restart(Path::new(r"C:\Temp\100%TEMP%\obs-lite-plus-update.msi"), exe).is_err());
         assert!(install_and_restart(Path::new(r#"C:\Temp\a"b.msi"#), exe).is_err());
         let system = system_dir().unwrap();
         assert!(system.join("msiexec.exe").exists() && system.join("cmd.exe").exists(), "{system:?}");
