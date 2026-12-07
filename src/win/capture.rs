@@ -502,6 +502,7 @@ impl Sink {
 
     /// Records, keeps for a screenshot and previews a captured picture.
     fn frame(&mut self, device: &ID3D11Device, context: &ID3D11DeviceContext, texture: &ID3D11Texture2D) -> Result<(), BoxError> {
+        let _p = crate::profiler::scope("capture/frame");
         let shared = self.flags.shared.clone();
         shared.frames.fetch_add(1, Ordering::Relaxed);
         let mut desc = D3D11_TEXTURE2D_DESC::default();
@@ -577,6 +578,7 @@ impl Sink {
         texture: &ID3D11Texture2D,
         mut desc: D3D11_TEXTURE2D_DESC,
     ) -> Result<(), BoxError> {
+        let _p = crate::profiler::scope("capture/preview");
         let (w, h) = (desc.Width as usize, desc.Height as usize);
         if w == 0 || h == 0 {
             return Ok(());

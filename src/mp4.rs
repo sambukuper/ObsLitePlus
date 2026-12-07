@@ -16,9 +16,8 @@ pub fn defragment(path: &Path) -> io::Result<()> {
 
 /// Converts a recording whose writing stopped partway (a crash, a power cut), keeping every whole
 /// fragment. Returns whether it was fragmented: a finished recording is already regular. Fails
-/// with `WouldBlock` while another obs-lite still writes it: on Linux it holds a lock on the file
-/// until then; on Windows the file cannot be opened without sharing it while it is open for
-/// writing elsewhere.
+/// with `WouldBlock` while another obs-lite still writes it: the file cannot be opened
+/// without sharing it while it is open for writing elsewhere.
 pub fn repair(path: &Path) -> io::Result<bool> {
     let mut options = OpenOptions::new();
     options.read(true).write(true);
@@ -26,7 +25,7 @@ pub fn repair(path: &Path) -> io::Result<bool> {
     std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 1); // FILE_SHARE_READ
     let mut file = options.open(path).map_err(|e| {
         // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
-        if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) { io::ErrorKind::WouldBlock.into() } else { e }
+        if matches!(e.raw_os_error(), Some(32 | 33)) { io::ErrorKind::WouldBlock.into() } else { e }
     })?;
     file.try_lock()?;
     convert(&mut file, true)

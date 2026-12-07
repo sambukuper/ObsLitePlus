@@ -114,6 +114,7 @@ impl InputShared {
 
     /// Captured interleaved stereo samples, for the meter and the mixer (denoised if asked).
     pub(crate) fn deliver(&self, mut samples: Vec<f32>) {
+        let _p = crate::profiler::scope("audio/deliver");
         let mut denoiser = self.denoiser.lock().unwrap();
         if self.denoise.load(Ordering::Relaxed) {
             samples = denoiser.get_or_insert_with(Denoiser::new).process(&samples);
@@ -232,6 +233,7 @@ impl Denoiser {
 
     /// Interleaved stereo in, interleaved stereo out, delayed by under one frame.
     fn process(&mut self, stereo: &[f32]) -> Vec<f32> {
+        let _p = crate::profiler::scope("audio/denoise");
         // RNNoise expects 16-bit sample values.
         self.pending.extend(stereo.as_chunks::<2>().0.iter().map(|[l, r]| (l + r) * 0.5 * 32768.0));
         let mut out = Vec::with_capacity(stereo.len() + DenoiseState::FRAME_SIZE * 2);
@@ -293,6 +295,7 @@ impl Mixer {
                             continue;
                         }
                         produced += frames as u64;
+                        let _p = crate::profiler::scope("audio/mix");
                         mix_block(&inputs, frames * CHANNELS, &mut mix, &mut backlogs);
                         if limiter.process(&mut mix) {
                             *limited_at.lock().unwrap() = Some(Instant::now());
@@ -400,6 +403,9 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, out: &mut Vec<f32>, ba
         let mut buf = input.buffer.lock().unwrap();
         // Bound latency at once if a device delivers far faster than the clock.
         let excess = buf.len().saturating_sub(samples + MAX_LATENCY);
+        // Trimmed backlog is the drift the mixer absorbs instead of correcting: count
+        // it in ms (see PLAN.md, Phase 0 counters) so the profiler shows drift pressure.
+        crate::profiler::count_by("audio/drift_ms", excess as u64 * 1000 / (SAMPLE_RATE as u64 * CHANNELS as u64));
         buf.drain(..excess);
         let take = buf.len().min(samples);
         for (o, s) in out.iter_mut().zip(buf.drain(..take)) {
@@ -410,6 +416,7 @@ fn mix_block(inputs: &[Arc<InputShared>], samples: usize, out: &mut Vec<f32>, ba
         backlog.mixed += samples;
         if backlog.mixed >= SAMPLE_RATE as usize * CHANNELS {
             let extra = backlog.least.saturating_sub(CUSHION);
+            crate::profiler::count_by("audio/drift_ms", (extra - extra % CHANNELS) as u64 * 1000 / (SAMPLE_RATE as u64 * CHANNELS as u64));
             buf.drain(..extra - extra % CHANNELS);
             *backlog = Backlog::default();
         }
@@ -446,7 +453,7 @@ mod tests {
 
     #[test]
     fn an_unexpected_clean_audio_exit_is_reported_for_retry() {
-        // A Linux appsink reaching EOS returns Ok, but this is a dead input, not silence.
+        // An input ending cleanly returns Ok, but this is a dead input, not silence.
         let mut input = Input::start_with(InputKind::Microphone, None, 1.0, None, |_| Ok(()));
         input.thread.take().unwrap().join().unwrap();
         assert!(input.shared.error().is_some(), "Settings and the next recording would never retry this input");

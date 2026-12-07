@@ -253,10 +253,9 @@ fn portable(exe: &Path) -> Option<PathBuf> {
 }
 
 /// Where *Export Settings* first opens: the folder of a portable copy, where a `settings.json`
-/// makes it keep its settings there. `None` for an installed copy and on Linux (the Flatpak's
-/// folder is read-only), which leave it to the system.
+/// makes it keep its settings there. `None` for an installed copy, which leaves it to the system.
 pub fn export_folder() -> Option<PathBuf> {
-    if cfg!(windows) && !crate::update::installed() {
+    if !crate::update::installed() {
         std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
     } else {
         None
@@ -620,14 +619,6 @@ mod tests {
         fs::create_dir_all(dir.join("nested")).unwrap();
         let path = dir.join("settings.json");
         let mut aliases = vec![dir.join("nested").join("..").join("settings.json")];
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(&dir, dir.join("alias")).unwrap();
-            aliases.push(dir.join("alias").join("settings.json"));
-            std::os::unix::fs::symlink(&path, dir.join("file-alias.json")).unwrap();
-            aliases.push(dir.join("file-alias.json"));
-        }
-        #[cfg(windows)]
         aliases.push(dir.join("SETTINGS.JSON"));
         for target in aliases {
             let mut config = Config { fps: 30, last_recording: Some(PathBuf::from("cut.mp4")), ..Config::default() };
@@ -645,8 +636,6 @@ mod tests {
             config.export_with_settings(&backup, Some(&path)).unwrap();
             assert!(Config::load_from(&backup).last_recording.is_none(), "a separate export still leaves recovery with this copy");
         }
-        #[cfg(unix)]
-        assert!(fs::symlink_metadata(dir.join("file-alias.json")).unwrap().file_type().is_symlink(), "a file alias is kept intact");
         fs::remove_dir_all(dir).unwrap();
     }
 

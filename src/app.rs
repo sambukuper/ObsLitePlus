@@ -88,8 +88,7 @@ enum RecState {
 /// A recording in progress (the session may also be running for the replay buffer).
 struct Recording;
 
-/// Updating this copy with the new release's installer (Windows, installed copies only).
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Updating this copy with the new release's installer (installed copies only).
 enum Updating {
     No,
     /// The installer is being downloaded and checked; then Obs Lite closes to run it.
@@ -206,6 +205,7 @@ pub struct App {
     status: Option<Status>,
     settings: Option<SettingsDialog>,
     cpu: CpuMeter,
+    profiler: crate::profiler::View,
     actions: Arc<Mutex<Vec<Action>>>,
     hotkeys: Option<GlobalHotkeys>,
     /// The global hotkeys are registered (see `sync_hotkeys`).
@@ -295,6 +295,7 @@ impl App {
             status: font_warning.map(|text| Status { text, file: None, error: true }),
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
+            profiler: Default::default(),
             actions,
             hotkeys,
             hotkeys_bound: false,
@@ -315,8 +316,7 @@ impl App {
         // An installer downloaded by the last update has been run by now.
         #[cfg(windows)]
         let _ = std::fs::remove_file(update::installer_path());
-        // The Flatpak has no network access, for privacy; Linux users follow the Releases page.
-        if cfg!(windows) && app.config.check_updates {
+        if app.config.check_updates {
             app.check_for_updates(&cc.egui_ctx, false);
         }
         let commands = app.tray_commands.clone();
@@ -970,6 +970,7 @@ impl App {
 
     /// Background bookkeeping; runs even while the window is minimized.
     fn poll(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/poll");
         let actions: Vec<Action> = self.actions.lock().unwrap().drain(..).collect();
         for action in actions {
             self.handle(ctx, action);
@@ -1030,10 +1031,7 @@ impl App {
                     tr!("Detén la grabación y el búfer de repetición primero.", "Stop the recording and the replay buffer first.").to_owned(),
                 ),
                 Ok(msi) => {
-                    #[cfg(windows)]
                     update::install_on_exit(msi);
-                    #[cfg(not(windows))]
-                    let _ = msi;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     Updating::No
                 }
@@ -1155,6 +1153,7 @@ impl App {
     }
 
     fn update_camera_texture(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/update_camera_texture");
         let Some(camera) = &self.camera else { return };
         // Not drawn while the preview is disabled; it catches up when enabled again.
         if !self.config.preview && !self.picking_region {
@@ -1179,6 +1178,7 @@ impl App {
     }
 
     fn update_texture(&mut self, ctx: &egui::Context) {
+        let _p = crate::profiler::scope("ui/update_texture");
         let Some(session) = self.active_session().or(self.preview.as_ref()) else { return };
         let (seq, image) = {
             let guard = session.shared.preview.lock().unwrap();
@@ -1296,18 +1296,18 @@ impl App {
         let Some(hotkeys) = &mut self.hotkeys else { return };
         let Hotkeys { record, pause, screenshot, mute_mic, push_to_talk, replay, save_replay } = &self.config.hotkeys;
         let wanted = [
-            (record, Action::ToggleRecording, "record", tr!("Iniciar / Detener Grabación", "Start / Stop Recording")),
-            (pause, Action::TogglePause, "pause", tr!("Pausar / Reanudar Grabación", "Pause / Resume Recording")),
-            (screenshot, Action::Screenshot, "screenshot", tr!("Hacer captura de pantalla", "Take Screenshot")),
-            (mute_mic, Action::ToggleMicMute, "mute-mic", tr!("Silenciar / Activar Mic/Aux", "Mute / Unmute Mic/Aux")),
-            (push_to_talk, Action::Talk(false), hotkeys::PUSH_TO_TALK, tr!("Pulsar para hablar Mic/Aux", "Push-to-Talk Mic/Aux")),
-            (replay, Action::ToggleReplay, "replay", tr!("Iniciar / Detener búfer de repetición", "Start / Stop Replay Buffer")),
-            (save_replay, Action::SaveReplay, "save-replay", tr!("Guardar repetición", "Save Replay")),
+            (record, Action::ToggleRecording, "record"),
+            (pause, Action::TogglePause, "pause"),
+            (screenshot, Action::Screenshot, "screenshot"),
+            (mute_mic, Action::ToggleMicMute, "mute-mic"),
+            (push_to_talk, Action::Talk(false), hotkeys::PUSH_TO_TALK),
+            (replay, Action::ToggleReplay, "replay"),
+            (save_replay, Action::SaveReplay, "save-replay"),
         ];
         let (bindings, actions): (Vec<Binding>, Vec<Action>) = wanted
             .into_iter()
-            .filter_map(|(text, action, id, description)| {
-                Some((Binding { id, description: description.to_owned(), text: text.clone()? }, action))
+            .filter_map(|(text, action, id)| {
+                Some((Binding { id, text: text.clone()? }, action))
             })
             .unzip();
         *self.bound_actions.lock().unwrap() = actions;
@@ -1376,7 +1376,11 @@ impl App {
                     ui.close();
                     self.export_settings();
                 }
-                if cfg!(windows) {
+                if ui.button("Profiler").clicked() {
+                    self.profiler.open = !self.profiler.open;
+                    ui.close();
+                }
+                {
                     let label = if self.update_check.is_some() {
                         tr!("Buscando actualizaciones…", "Checking for updates…")
                     } else {
@@ -1558,16 +1562,9 @@ impl App {
             ui.add_enabled_ui(!recording, |ui| {
                 ui.horizontal(|ui| {
                     let mut camera_choice = None;
-                    #[cfg_attr(not(windows), allow(unused_mut))]
                     let mut app_choice: Option<String> = None;
                     let add = ui.menu_button(RichText::new(" + ").strong(), |ui| {
                         let mut chosen = None;
-                        // The portal's dialog lets the user pick the screen or window.
-                        #[cfg(target_os = "linux")]
-                        if ui.button(tr!("Captura de pantalla o ventana…", "Screen or Window Capture…")).clicked() {
-                            capture::forget_choice();
-                            chosen = Some(SourceId::Portal);
-                        }
                         #[cfg(windows)]
                         ui.menu_button(tr!("Captura de pantalla", "Display Capture"), |ui| {
                             for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Monitor(_))) {
@@ -1645,8 +1642,6 @@ impl App {
                 let kind = match source.id {
                     SourceId::Monitor(_) => tr!("Captura de pantalla", "Display Capture"),
                     SourceId::Window(_) => tr!("Captura de ventana", "Window Capture"),
-                    #[cfg(target_os = "linux")]
-                    SourceId::Portal => tr!("Captura de pantalla o ventana", "Screen or Window Capture"),
                 };
                 // Before the label, which is often too long to show in full.
                 let region = self.config.region.map_or(String::new(), |r| format!(" ({} {}×{})", tr!("región", "region"), r.width, r.height));
@@ -1934,7 +1929,13 @@ impl App {
             && lagged > 0
         {
             let pct = lagged as f64 * 100.0 / (encoded + lagged).max(1) as f64;
-            ui.label(RichText::new(tr!("Fotogramas perdidos {} ({:.1}%)", "Dropped frames {} ({:.1}%)", lagged, pct)).small().color(YELLOW))
+            let mut text = tr!("Fotogramas perdidos {} ({:.1}%)", "Dropped frames {} ({:.1}%)", lagged, pct);
+            let queue_full = crate::profiler::counter_total("drops/queue_full");
+            let producer_skip = crate::profiler::counter_total("drops/producer_skip");
+            if queue_full + producer_skip > 0 {
+                text += &format!(" · queue-full {queue_full}, producer-skip {producer_skip}");
+            }
+            ui.label(RichText::new(text).small().color(YELLOW))
                 .on_hover_text(tr!("El equipo no da abasto: prueba a bajar la resolución o los FPS en Ajustes › Vídeo", "This computer can't keep up: try a lower resolution or FPS in Settings › Video"));
         }
     }
@@ -2101,7 +2102,6 @@ impl App {
             self.config.skipped_version = Some(release.version.clone());
             self.save_settings();
         }
-        #[cfg(windows)]
         if let Some(installer) = start {
             let (tx, rx) = mpsc::channel();
             let ctx = ctx.clone();
@@ -2111,8 +2111,6 @@ impl App {
             });
             self.updating = Updating::Downloading(rx);
         }
-        #[cfg(not(windows))]
-        let _ = start;
         // While downloading, Escape or a click outside does not close it: it closes Obs Lite.
         if response.should_close() && !downloading {
             self.update_dialog = false;
@@ -2120,12 +2118,9 @@ impl App {
     }
 }
 
-/// Opens a web page in the default browser (only the update check, on Windows, has any).
+/// Opens a web page in the default browser (only the update check has any).
 fn open_url(url: &str) {
-    #[cfg(windows)]
     crate::platform::sys::open_url(url);
-    #[cfg(not(windows))]
-    let _ = url;
 }
 
 fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Device], mic: &[Device]) {
@@ -2154,16 +2149,12 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
                 ui.label(tr!("Notificaciones", "Notifications"));
                 ui.checkbox(&mut c.notifications, tr!("Mostrar notificaciones", "Show notifications"));
                 ui.end_row();
-                // Neither applies on Linux: the Flatpak has no network access, and Wayland
-                // cannot keep a window out of screen captures.
-                if cfg!(windows) {
-                    ui.label(tr!("Actualizaciones", "Updates"));
-                    ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
-                    ui.end_row();
-                    ui.label(tr!("Captura", "Capture"));
-                    ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar Obs Lite de la captura de pantalla", "Hide Obs Lite from screen capture"));
-                    ui.end_row();
-                }
+                ui.label(tr!("Actualizaciones", "Updates"));
+                ui.checkbox(&mut c.check_updates, tr!("Buscar versiones nuevas al iniciar", "Check for new versions at startup"));
+                ui.end_row();
+                ui.label(tr!("Captura", "Capture"));
+                ui.checkbox(&mut c.hide_from_capture, tr!("Ocultar Obs Lite de la captura de pantalla", "Hide Obs Lite from screen capture"));
+                ui.end_row();
             });
         }
         SettingsPage::Output => {
@@ -2173,7 +2164,7 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
                 ui.horizontal(|ui| {
                     let shown = crate::platform::sys::display_path(&c.output_dir);
                     let mut path = shown.display().to_string();
-                    // A folder granted through the folder picker (in the Linux sandbox) shows
+                    // A folder granted through the folder picker shows
                     // where it really is, which cannot be typed back in: only Browse changes it.
                     let editable = shown == c.output_dir;
                     let field = egui::TextEdit::singleline(&mut path).desired_width(290.0).interactive(editable);
@@ -2264,21 +2255,13 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
             });
             ui.add_space(6.0);
             ui.label(RichText::new(tr!("Funcionan aunque Obs Lite esté minimizado o en segundo plano.", "They work even when Obs Lite is minimized or in the background.")).small().color(TEXT_MUTED));
-            #[cfg(target_os = "linux")]
-            ui.label(
-                RichText::new(tr!(
-                    "El escritorio guarda los atajos: Obs Lite le propone estos, y se pueden cambiar en la configuración del sistema.",
-                    "The desktop keeps the shortcuts: Obs Lite proposes these, and they can be changed in the system settings."
-                ))
-                .small()
-                .color(TEXT_MUTED),
-            );
         }
     }
 }
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let _p = crate::profiler::scope("ui/logic");
         self.poll(ctx);
         self.save_changed_settings();
         let hidden = preview_hidden(ctx.input(|i| i.viewport().visible()), self.last_drawn.elapsed());
@@ -2308,6 +2291,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _p = crate::profiler::scope("ui/frame");
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
         self.update_texture(&ctx);
@@ -2325,6 +2309,7 @@ impl eframe::App for App {
             .show(ui, |ui| self.preview_area(ui));
         self.settings_dialog(&ctx);
         self.update_dialog(&ctx);
+        self.profiler.show(&ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -2378,10 +2363,9 @@ impl CpuMeter {
     }
 }
 
-/// Whether the window is not shown, so the capture need not make preview pictures. Windows says
-/// when the window is minimized (`visible`); Wayland never does, but there the compositor stops
-/// asking for frames, so the window is not drawn. A shown window draws at least once a second
-/// (`repaint_interval`).
+/// Whether the window is not shown, so the capture need not make preview pictures. The window
+/// reports when it is minimized (`visible`); when that is unknown, a window not drawn for 3 s
+/// counts as not shown. A shown window draws at least once a second (`repaint_interval`).
 fn preview_hidden(visible: Option<bool>, since_drawn: Duration) -> bool {
     visible == Some(false) || since_drawn > Duration::from_secs(3)
 }
@@ -3025,6 +3009,7 @@ mod tests {
             status: None,
             settings: None,
             cpu: CpuMeter { last: None, percent: 0.0 },
+            profiler: Default::default(),
             actions: Arc::new(Mutex::new(Vec::new())),
             hotkeys: None,
             hotkeys_bound: false,
@@ -3693,7 +3678,7 @@ mod tests {
         let ctx = egui::Context::default();
         // Rows: Start / Stop Recording is the first, push-to-talk the last (6).
         // Each row's hotkey before, and the one wanted after.
-        for (row, before, wanted) in [(0, Some("Ctrl+Alt+R"), None), (6, None, cfg!(windows).then_some("AltRight"))] {
+        for (row, before, wanted) in [(0, Some("Ctrl+Alt+R"), None), (6, None, Some("AltRight"))] {
             let mut app = test_app();
             app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(row) });
             settings_pass(&ctx, &mut app, Vec::new());
@@ -3792,9 +3777,9 @@ mod tests {
     fn no_preview_pictures_for_a_window_that_is_not_shown() {
         let just = Duration::from_millis(200);
         assert!(!preview_hidden(Some(true), just));
-        assert!(!preview_hidden(None, just), "Wayland: drawn recently, so shown");
+        assert!(!preview_hidden(None, just), "drawn recently, so shown");
         assert!(preview_hidden(Some(false), just), "minimized");
-        assert!(preview_hidden(None, Duration::from_secs(4)), "Wayland: no frames asked for");
+        assert!(preview_hidden(None, Duration::from_secs(4)), "not drawn in 4 s, so not shown");
         assert!(!preview_hidden(None, Duration::from_millis(1500)), "an idle window draws once a second");
     }
 

@@ -2,8 +2,8 @@
 
 ## Automated
 
-Run on every pull request by CI (Windows and Ubuntu, Rust 1.95 and stable), together with clippy,
-a release build and `cargo deny`. `mf::software_encoder_encodes_the_canvas` is Windows-only. CI also builds the MSI, validates it (ICE) and runs `installer/test.ps1`,
+Run on every pull request by CI (Windows, Rust 1.95 and stable), together with clippy,
+a release build and `cargo deny`. CI also builds the MSI, validates it (ICE) and runs `installer/test.ps1`,
 which installs it for the runner's user and checks the files, the *Obs Lite* Start menu shortcut,
 that there is no desktop shortcut by default, the *Installed apps* entry and its icon, a clean
 uninstall, then an install with the desktop shortcut and an upgrade that keeps it:
@@ -60,7 +60,7 @@ cargo test --locked
 | `config::an_unreadable_settings_file_is_kept_aside` | A `settings.json` that no longer reads as settings (a hand edit gone wrong) is renamed `settings.json.bad` and the defaults are used, instead of the defaults being saved over it. |
 | `config::exported_settings_next_to_the_executable_make_it_portable` | Settings exported as `settings.json` next to the executable are found there and load the same settings, without the recording the exporting copy still has to repair (which that copy keeps). |
 | `config::exporting_to_a_folder_that_cannot_be_written_says_so` | An export that cannot be written returns an error, shown in the status bar, instead of failing silently. |
-| `config::exporting_through_a_path_alias_preserves_the_recording_to_repair` | Exporting over the settings through a path alias (`..`, a directory or file symlink on Unix, or different filename case on Windows) preserves even another instance's newer recording to repair; a separate backup still excludes it. |
+| `config::exporting_through_a_path_alias_preserves_the_recording_to_repair` | Exporting over the settings through a path alias (`..` or different filename case on Windows) preserves even another instance's newer recording to repair; a separate backup still excludes it. |
 | `config::exporting_over_the_settings_in_use_reports_failure_and_keeps_recovery_state` | An export over the current settings reports a failed write, keeps the previous file, and preserves the recording to repair on a successful retry. |
 | `config::settings_edited_by_hand_stay_within_limits` | Values from the file are brought within limits: replay length 5–600 s, 1–240 fps, a preview of 1–30 fps, volumes 0–2 (silence to +12 dB), and an absolute recordings folder (else the default). |
 | `app::a_chosen_device_that_is_not_connected_stays_chosen` | A chosen audio device that is not connected stays in the settings; the default device is used until it is back, then it is used again. |
@@ -70,28 +70,16 @@ cargo test --locked
 | `app::files_are_named_after_the_local_time` | Recordings, replays and screenshots are named after the local time as `2026-01-02 03-04-05`, with zero-padded fields; the system's local time reads as a real date and time. |
 | `app::the_webcam_is_pasted_on_a_screenshot_of_any_size` | The webcam is drawn on screenshots of any size, cut to the picture when it is 1 pixel wide or high (that crashed Obs Lite). |
 | `win::camera::rows_outside_the_buffer_are_not_read` | Windows only: a webcam picture is read only if every row, top-down or bottom-up, lies in the buffer, also when the size from the media type is larger than the buffer. |
-| `app::no_preview_pictures_for_a_window_that_is_not_shown` | No preview pictures are made while the window is minimized (Windows says so) or has not been drawn for 3 s (Wayland only stops asking for frames); a shown idle window draws once a second, so it never counts as hidden. |
+| `app::no_preview_pictures_for_a_window_that_is_not_shown` | No preview pictures are made while the window is minimized (Windows says so) or has not been drawn for 3 s; a shown idle window draws once a second, so it never counts as hidden. |
 | `app::a_silent_idle_window_repaints_rarely` | The window draws once a second when idle and silent, 4 times a second while recording with silent meters (the timer counts whole seconds), and at 15 fps while a meter moves, recording or not. |
 | `app::a_missing_tray_keeps_the_minimized_window_on_the_taskbar` / `app::turning_off_minimize_to_tray_restores_a_hidden_taskbar_button` | With simulated minimized-window input: if no tray icon could be created, the taskbar button stays; turning the option off restores a hidden button even while minimized. |
 | `app::exit_waits_for_the_recording_being_saved` | Closing the app while a recording is being saved waits for the MP4 to be finalized. |
 | `i18n::every_language_variant_is_recognized` | Each Windows language id picks its language (every Spanish variant is Spanish; zh-TW and zh-HK are Traditional Chinese, zh-CN and zh-SG Simplified; Portuguese from Brazil or Portugal is Brazilian Portuguese), and English for any other. |
-| `i18n::every_locale_is_recognized` | The same for POSIX locales (`es_ES.UTF-8`, `zh_TW`, `es`…), as read on Linux. |
+| `i18n::every_locale_is_recognized` | The same for POSIX locales (`es_ES.UTF-8`, `zh_TW`, `es`…). |
 | `i18n::every_table_translates_every_text_with_the_same_holes` | Each translation table has every text of every `tr!` in the source, with the same `{}` holes, and nothing that is no longer used. |
 | `i18n::fill_puts_the_arguments_in_order` / `i18n::a_translated_format_fills_its_holes` | A translated text with `{}` and `{:.1}` holes gets its values in order. |
 | `app::chinese_or_japanese_without_a_font_shows_in_english` | With no system font for Japanese or Chinese, obs-lite shows in English and says why; other languages need no extra font. |
 | `app::the_system_font_draws_chinese_and_japanese` | Where the system has the font, the language names and texts can be drawn (skipped for a language whose font is missing). |
-| `linux::encoder::a_region_is_copied_and_what_is_missing_is_black` | Linux only: a region (or a shrunk window) is copied into the canvas, padded with black. |
-| `linux::encoder::the_webcam_is_pasted_in_place` | Linux only: the webcam picture lands in its rectangle. |
-| `linux::encoder::packet_times_discount_the_encoders_offset` | Linux only: packet times ignore the 1000-hour offset GStreamer video encoders add, so audio is not dropped from files. |
-| `linux::encoder::aac_codec_data_describes_lc_48k_stereo` | Linux only: the AAC stream description given to the muxer before any audio is AAC-LC, 48 kHz, stereo. |
-| `linux::encoder::frames_on_the_gpu_are_recorded_and_cropped` | Linux only, skipped without VA-API (CI): colour-bar frames on the GPU are converted and encoded there into a file that finishes: 320×240; an odd 321×241, cropped to 320×240; and a 32×64 region, which decodes to the cyan bar it lies on. |
-| `linux::encoder::the_webcam_is_put_on_frames_on_the_gpu` | Linux only, skipped without VA-API: a red webcam picture given once, before the frames, is in its place on the last decoded picture, and the bars show beside it; stopping takes under 5 s (10 s before the fix: the webcam's input never ended). |
-| `linux::encoder::the_recorded_part_is_cropped_from_what_the_frame_has` | Linux only: the crop for frames on the GPU: none for a whole frame, the even size for an odd one, the region, what is left of it when a window shrank into it, and nothing when it shrank past it (before the fix, the whole window was recorded). |
-| `linux::encoder::a_webcam_smaller_than_the_compositor_takes_is_still_recorded` | Linux only, skipped without VA-API: a 12×8 webcam picture (a small webcam in a small region) is recorded in its place; before the fix, VA-API's compositor refused it and the recording stopped. |
-| `linux::encoder::a_first_frame_that_does_not_get_through_fails_at_once` | Linux only: starting a recording on the GPU waits for the first frame's surface, and fails at once when the conversion refuses the frame, or after 3 s when nothing comes back, so frames are taken in memory instead of recording without video. |
-| `linux::encoder::the_webcam_is_placed_at_the_recordings_size` | Linux only: the webcam's place, worked out at the captured size, is scaled to the recording's. |
-| `linux::capture::a_recording_takes_frames_on_the_gpu` | Linux only: frames are asked for on the GPU when recording, with or without a region and the webcam, and not for the preview alone or again after the GPU failed to encode them. |
-| `linux::gpu::the_desktops_formats_are_offered_in_va_apis_layout_and_linear` | Linux only: the desktop is asked for its four formats in the layout VA-API reads, each also linear (COSMIC's portal fails when offered one layout), and nothing when VA-API reads none of them. |
 | `hotkeys::a_pressed_combination_becomes_text` | A combination pressed in the settings becomes "Ctrl+Alt+R". |
 | `hotkeys::keys_that_would_break_typing_are_rejected` | A hotkey needs Ctrl or Alt unless it is an F-key. |
 | `hotkeys::a_modifier_alone_is_not_a_hotkey` | Pressing Ctrl or Alt alone does not end hotkey capture. |
@@ -100,11 +88,6 @@ cargo test --locked
 | `win::hotkeys::a_key_alone_goes_down_once_and_up_once` | Windows only: a key watched alone is pressed once while Windows repeats it and let go once; AltGr's own left Ctrl and a left Alt are not taken for it. |
 | `win::hotkeys::a_key_alone_let_go_out_of_sight_is_let_go` | Windows only: a key watched alone that Windows says is up, although its release never came (let go on a UAC prompt or Ctrl+Alt+Del), is let go, but only once Windows has said it is down (some layouts give the key another code), and its next press counts. |
 | `win::hotkeys::invalid_text_is_rejected` | Windows only: malformed hotkeys in the settings are ignored. |
-| `linux::hotkeys::hotkeys_become_portal_triggers` | Linux only: "Ctrl+Alt+R" becomes the shortcut text the desktop expects ("CTRL+ALT+r"); unknown modifiers are rejected. |
-| `linux::hotkeys::a_shortcut_the_desktop_gave_no_key_is_told` | Linux only: a proposed shortcut that the desktop's answer leaves out, or gives an empty trigger, is reported as having no key (push-to-talk then lets Mic/Aux through). |
-| `linux::hotkeys::a_release_overtaken_by_its_press_is_dropped` | Linux only: presses and releases come in two streams; an event older than the last one passed on for the same shortcut is dropped, so a quick tap cannot leave push-to-talk held. |
-| `linux::hotkeys::a_late_listener_cannot_take_the_newer_bindings_session` | Linux only: a delayed listener from an old binding cannot take and close the current binding's session; the next current listener can still replace it. No desktop portal is needed. |
-| `linux::hotkeys::a_late_poll_cannot_replace_the_current_listeners_wake_up` | Linux only: an old poll registering after its replacement cannot displace the replacement's wake-up; the next rebind wakes the current listener. No desktop portal is needed. |
 | `capture::bgra_rows_with_padding_become_packed_rgba` | Screenshot read-back handles padded GPU rows. |
 | `capture::png_round_trips` | Screenshots are valid PNG with the right pixels. |
 | `capture::crop_keeps_only_the_region` | Screenshots are cropped to the region. |
@@ -116,7 +99,7 @@ cargo test --locked
 | `audio::denoiser_keeps_silence_silent` | Noise suppression adds nothing to silence. |
 | `audio::only_sound_after_silence_wakes_the_ui` | An input wakes the window only when it goes from silence (below −60 dB) to sound. |
 | `audio::an_ended_input_leaves_both_meters_silent` | An audio capture thread that ends normally or with a device error clears both stereo meters, while keeping the error available to the interface. |
-| `audio::an_unexpected_clean_audio_exit_is_reported_for_retry` / `audio::stopping_an_audio_input_does_not_report_a_failure` | A capture ending without being stopped reports an input error even on success (Linux EOS), allowing the existing retry path to reopen it; a requested stop is quiet, including a teardown error. |
+| `audio::an_unexpected_clean_audio_exit_is_reported_for_retry` / `audio::stopping_an_audio_input_does_not_report_a_failure` | A capture ending without being stopped reports an input error even on success, allowing the existing retry path to reopen it; a requested stop is quiet, including a teardown error. |
 | `camera::overlay_sits_in_the_corner_with_the_camera_aspect` | The webcam overlay's position and size. |
 | `camera::resize_keeps_flat_colour_and_identity` | The webcam scaling. |
 | `camera::the_webcam_goes_anywhere_and_stays_inside_the_picture` | The webcam overlay at any place and size stays inside the picture, and where it is drawn gives back its place. |
@@ -124,14 +107,6 @@ cargo test --locked
 | `app::dragging_the_webcam_moves_or_resizes_it` | Dragging the webcam moves it by as much; dragging its corner resizes it from its top left, keeping its aspect. |
 | `app::a_source_is_changed_by_right_clicking_it` | Right-clicking a row in Sources opens that source's options and no other: the webcam's *Remove Camera* removes it; the display's menu has *Select Region…*. |
 | `camera::removing_a_camera_stuck_in_its_driver_does_not_freeze_the_window` | A camera whose thread waits for a picture that never comes is removed within the 2 s it is waited for, and nothing from it reaches a recording any more. |
-| `linux::camera::listing_cameras_leaves_no_closed_connection_on_the_shared_provider` | Linux only, skipped without GStreamer's PipeWire plugin (installed in CI): listing cameras through a disconnected socket finishes and resets the shared provider's connection fd. A test-only lock keeps audio device enumeration off the singleton provider during this fixture. No desktop or camera is required. |
-| `linux::camera::denied_access_says_how_to_allow_it` | Linux only: when the desktop gives no camera access, the error says to choose the camera again or allow it in the privacy settings, instead of "Portal request was cancelled". |
-| `linux::camera::row_padding_is_dropped` | Linux only: camera pictures with padded rows are packed, and short buffers are rejected. |
-| `linux::sys::the_first_available_language_in_the_preference_list_is_used` | Linux only: LANGUAGE preferences skip unavailable translations, keep an explicit English or C preference, fall back to English for an entirely unsupported list, and use the base locale for an empty list. |
-| `linux::sys::document_portal_paths_are_recognised` | Linux only: a folder granted through the folder picker (`/run/user/UID/doc/ID/NAME/…`) is recognised, so its real path can be shown; other paths are left alone. |
-| `linux::sys::a_granted_folder_shows_without_a_trailing_slash` | Linux only: that real path is shown as `/home/…/Descargas`, not `/home/…/Descargas/`. |
-| `linux::capture::rows_are_read_where_the_desktop_says_they_are` | Linux only: frames in memory are read with the row offset and stride the desktop gives with the buffer, and a buffer too small for its picture is not read. |
-| `linux::tests::a_call_that_does_not_answer_is_waited_for_a_moment_only` | Linux only: a portal call made from the window is waited for a moment at most. |
 | `tray::idle_icon_is_grey_with_the_same_alpha` | The idle tray icon. |
 | `tray::replay_icon_keeps_color_with_half_alpha` | The tray icon while only the replay buffer runs: same colours, half the opacity. |
 | `update::versions_compare_numerically` | Only a strictly newer plain version counts as an update. |
@@ -143,7 +118,7 @@ cargo test --locked
 | `win::sys::explorer_is_started_from_the_windows_folder_with_the_path_in_quotes` | Windows only: Explorer is started by its full path in the Windows folder, and paths are given to it in quotes, so a comma in a folder name does not cut it. |
 | `win::sys::sha256_matches_the_standard_test_vector` | Windows only: SHA-256 from Windows' own cryptography gives the standard result for "abc". |
 | `win::sys::the_installer_is_not_run_from_a_path_cmd_would_change` | Windows only: a path with `%` or a quote is refused rather than given to cmd, and `cmd.exe` and `msiexec.exe` are taken from the system folder. |
-| `app::saved_message_survives_a_source_that_is_gone` | When the recorded window is closed, the "saved" message and file link stay; on Windows a new window of the same name is looked for a moment (a game switching to full screen opens one), then the source is deselected and the message still stays. |
+| `app::saved_message_survives_a_source_that_is_gone` | When the recorded window is closed, the "saved" message and file link stay; a new window of the same name is looked for a moment (a game switching to full screen opens one), then the source is deselected and the message still stays. |
 | `app::desktop_audio_leaves_out_the_application_captured_on_its_own` | With an application captured on its own, desktop audio leaves it out; not with no application, nor with a chosen output device. |
 | `app::a_requested_update_check_reuses_a_pending_check_and_shows_a_skipped_release` / `app::a_requested_update_check_reports_success_failure_and_a_stopped_worker` | An explicit check reuses an in-flight request, shows a skipped release without changing preferences, reports up-to-date and error outcomes, and releases the pending state even if the worker stops; automatic errors stay quiet. |
 | `app::a_new_release_opens_the_dialog_unless_skipped` | A newer release opens the update dialog unless the user chose not to be reminded of that version; the status-bar link shows either way. |
@@ -153,7 +128,7 @@ cargo test --locked
 | `app::push_to_talk_acts_on_press_and_release_the_others_on_press` | The push-to-talk hotkey acts when pressed and when let go; every other hotkey only when pressed, so letting go of Start / Stop does not stop what it started. |
 | `app::push_to_talk_lets_the_mic_through_only_while_held` | With push-to-talk set, the running Mic/Aux input gets its volume only while the hotkey is held, and a restarted one starts with the same; a muted Mic/Aux stays muted while it is held; with the hotkeys let go (Settings open) it is heard again, and push-to-talk starts again with its hotkey up. |
 | `app::push_to_talk_that_cannot_be_registered_does_not_silence_the_mic` | A push-to-talk hotkey that another application holds, or set where global hotkeys are unavailable, does not leave Mic/Aux silent for good. |
-| `app::right_alt_alone_is_taken_only_for_push_to_talk` | In Settings, Right Alt pressed and let go by itself is taken for push-to-talk (on Windows) and for no other hotkey, which keeps waiting for a combination. |
+| `app::right_alt_alone_is_taken_only_for_push_to_talk` | In Settings, Right Alt pressed and let go by itself is taken for push-to-talk and for no other hotkey, which keeps waiting for a combination. |
 | `app::hotkeys_stay_registered_while_settings_are_locked` | With Settings open the global hotkeys are let go, except while a recording or the replay buffer runs (every setting is locked then), so Stop and Pause still work. |
 | `app::ok_in_settings_applies_the_preview_rate` | Preview FPS is 5 by default; OK with a new rate keeps it and restarts the preview, and OK with the rate unchanged does not. |
 | `capture::a_preview_picture_is_due_half_a_capture_frame_early` | A frame up to half a capture frame early still makes the preview picture, so the preview keeps its rate when frames come at that rate or at 60 a second, but not on every frame at 60. |
@@ -232,71 +207,6 @@ and so encoding on the Intel GPU, *Intel Quick Sync Video H.264 Encoder MFT*):
 | Self-test with pause, 720p and `replay` | 1280×720, 3.87 s, 0 lagged, audio −14.1 dB; replay 3.85 s with audio |
 | `installer/test.ps1` on the 0.3.0 MSI | All checks passed |
 
-2026-10-22, Linux: Ubuntu 26.04.1 LTS (GNOME on Wayland, PipeWire, GStreamer 1.28.2) in a Hyper-V
-VM without a GPU, so x264 in software; desktop audio through the VM's dummy output's monitor:
-
-| Step | Result |
-|---|---|
-| Portal | The sharing dialog appears once ("Remember this decision" ticked); later sessions start without it (restore token), in under 0.1 s |
-| Self-test 8 s with `replay`, test pattern moving and a 440 Hz tone | 1024×768, 60 fps, 479 frames, 0 lagged; H.264 High (x264) + AAC-LC; audio −33.2 dB; 0 decode errors; first frame a keyframe; replay 3.92 s with audio. About 3 s of CPU for 8 s of recording; 117 MB peak memory |
-| Interface flow | The app starts with the preview of the shared screen, the desktop's sharing indicator and the tray icon (red while recording); *Start/Stop Recording* saved a 7.6 s file (456 frames at 60 fps, AAC) to `~/Vídeos` |
-| Bug found and fixed | Audio was missing from files: video packet times carried GStreamer encoders' 1000-hour offset, so all audio fell before the file's start. Times are now running times (test added; it fails without the fix) |
-
-Later the same day, hotkeys and webcam, same VM; a desktop entry for `io.github._25Dark25.ObsLite`
-installed in `~/.local/share/applications`, as the Flatpak will have:
-
-| Step | Result |
-|---|---|
-| Automated tests and clippy | 41 passed; clippy clean on 1.95 and stable (Linux and Windows); 38 passed on Windows |
-| Hotkeys | GNOME's *Add Keyboard Shortcuts* dialog listed the proposed combinations; `Ctrl+Alt+R` started a recording with another window focused, `Ctrl+Alt+P` paused and resumed it, `Ctrl+Alt+R` stopped it: 24.65 s file (1479 frames, AAC, 0 decode errors), pauses excluded. Without the desktop entry the portal refuses ("An app id is required") and the status bar says so |
-| Webcam | A virtual camera (`v4l2loopback` fed with a GStreamer test pattern). Before access is granted, *Video Capture Device* shows one "Camera" entry and nothing is asked; choosing it brings GNOME's *Allow Obs Lite to Use the Camera?* dialog; then the overlay shows in the preview and in an 8.45 s recording (507 frames, AAC) and the desktop's camera indicator is on. After a restart the camera comes back without asking and the menu lists it by name; choosing it by name works. Without the desktop entry GNOME asks generically ("Allow Apps…") and the camera works too |
-| Bugs found and fixed | GNOME refused the camera dialog ("Only the focused app is allowed to show a system access dialog") because the window did not carry the app id; it does now. The camera list showed each camera twice; it is deduplicated |
-
-Not verified on Linux: VA-API and NVENC encoders (no GPU in the VM), a real microphone (the VM has
-none), a real webcam, removing the webcam (the camera indicator should go off), denying camera
-access, X11 sessions, desktops other than GNOME.
-
-Mix limiter, same VM: a 440 Hz tone at 0.7 on the desktop (a null sink) and a 660 Hz tone at 0.7 on
-a virtual microphone (a second null sink's monitor), so the mix reaches 1.4. Distortion is the
-energy away from the two tones in seconds 1–5 of the file's audio:
-
-| Step | Result |
-|---|---|
-| Automated tests and clippy | 43 passed on Linux, 40 on Windows; clippy clean on 1.95 and stable (both) |
-| Before (`main`) | Both meters at −3.1 dB and no notice; distortion −15.3 dB, clipping harmonics at 220, 860, 1540 and 1740 Hz |
-| After | *Mix at its limit* shown while recording; distortion −28.3 dB, no clipping harmonics: what is left sits next to the tones, the gain following peaks that change as the two captures drift in phase |
-| Reference: each tone at 0.35 | No notice; distortion −34.6 dB (the floor of capture and AAC) |
-
-2026-10-23, Flatpak, same VM: runtime `org.freedesktop.Platform` 26.08 (GStreamer 1.28.6, x264 from
-its codecs-extra extension), built with `flatpak-builder` 1.4.8 and installed from the bundle:
-
-| Step | Result |
-|---|---|
-| Build | 3 min; the app is 11.6 MB installed, the bundle 3.6 MB; `desktop-file-validate` and `appstreamcli validate` pass; permissions as listed in the manifest |
-| Install and start | *Obs Lite* in the dock with its icon after the session reloads Flatpak's exports (only needed once, after installing Flatpak itself) |
-| Sharing dialog | Shown the first time; the next starts restored the source without it |
-| Recording | 8.7 s, 1024×768 H.264 High at 60 fps + AAC-LC, 0 decode errors, in `~/Vídeos` |
-| Hotkeys | `Ctrl+Alt+R` started and stopped a recording with another window focused |
-| Webcam | Overlay in the preview (camera access had already been granted to this app id, so no dialog) |
-| Tray | Icon grey when idle and red while recording; its menu shows all actions |
-| Browse | The folder picker (portal) opened; *Descargas* chosen; the next recording (4.6 s) landed in `~/Descargas`. The document portal maps the granted path to `/home/dark/Descargas` (checked from inside the sandbox) |
-| Idle, preview and desktop audio | Native build: 24 % of one core, 38 MB anonymous memory. Flatpak: 33 %, 43 MB anonymous plus 84 MB of runtime libraries (file-backed, shared with other apps on the same runtime). Most of the CPU is Mesa drawing the window in software (no GPU in the VM) |
-| Recording 1024×768 at 60 fps | Flatpak: 58 % of one core (x264 in software and the window), 186 MB PSS |
-| Bugs found and fixed | The tray icon failed in the sandbox: `tray-icon` 0.26.0 asked for a D-Bus name Flatpak does not allow; 0.26.1 does not in a sandbox. *File › Show Recordings* and clicking the "saved" message did nothing on Linux (they ran Windows' `explorer`); they now go through the desktop's OpenURI portal. A folder chosen with *Browse* showed as `/run/user/1000/doc/…`; the setting and messages now show its real path |
-
-Later, through the interface of the installed Flatpak, with *Descargas* chosen earlier:
-
-| Step | Result |
-|---|---|
-| "Saved" message | Shows `/home/dark/Descargas/2026-10-23 16-35-32.mp4`, the real path |
-| Clicking it | Files opens *Descargas* with the new recording selected |
-| *File › Show Recordings* | Files opens *Descargas* |
-| Recording Path setting | Shows the real path and cannot be typed into; *Browse* still changes it |
-| Bug found and fixed | The setting showed `/home/dark/Descargas/`, with a trailing slash (test added; it fails without the fix) |
-
-Not verified with the Flatpak: the camera permission dialog for a fresh install; a machine with a
-GPU.
-
 2026-10-23, idle CPU, with the preview of the screen and desktop audio on and nothing playing,
 30 s per run after 12 s of start-up, `main` against the change that draws a silent, idle window
 once a second and scales the preview faster:
@@ -304,37 +214,27 @@ once a second and scales the preview faster:
 | Machine | Before | After |
 |---|---|---|
 | Windows 11 laptop (the one above), 1080p display | 7.4 % of one core (two runs) | 3.9–4.3 % |
-| Ubuntu VM without GPU (window drawn in software) | 37 % | 5.6 % |
 
-Private memory did not change in the VM (55 MB) and rose 3–4 MB on Windows (99 to 102 MB). Most of
+Private memory rose 3–4 MB on Windows (99 to 102 MB). Most of
 what is left is the preview: each picture is read back from the GPU (about 2.6 ms at 1080p) and
 scaled down (5.4 ms before, 3.0 ms after, measured in a release build). A meter still reacts at
 once when sound starts (checked with a tone after 10 s of silence) and falls back to −inf after.
 
 2026-10-23, release preparation for 0.4.0 (`main` plus the version bump), Windows on the same
-laptop, Linux in the same VM with the 0.4.0 Flatpak built from the release branch and installed from
-its bundle:
+laptop:
 
 | Step | Result |
 |---|---|
-| Automated tests and clippy | 43 passed on Windows, 49 on Linux (one timing test ignored on both); clippy clean on 1.95 and stable on both |
+| Automated tests and clippy | 43 passed on Windows (one timing test ignored); clippy clean on 1.95 and stable |
 | Self-test 6 s 1080p60, 440 Hz tone playing (Windows) | Quick Sync; 352 frames, 0 lagged, 5.87 s, audio −14.1 dB, 0 decode errors |
 | Self-test with pause, 720p and `replay` (Windows) | 1280×720, 3.88 s, 233 frames, 0 lagged; replay 3.85 s; audio −14.1 dB |
 | Interface flow (Windows) | 5.48 s at 1080p60 with the tone at −14.1 dB; clicking the "saved" message opened Explorer with the file selected; *File › Show Recordings* opened *Videos* |
 | Hotkeys (Windows) | `Ctrl+Alt+R`, `Ctrl+Alt+P` twice and `Ctrl+Alt+R` with VSCodium focused, 2 s apart: 4.67 s file, pause excluded |
 | Replay buffer (Windows) | Started with the button; meter at −11 dB with the tone; saved replay 17.6 s, first frame a keyframe, audio −14.0 dB, 0 decode errors |
 | Installer | Not run on the test machine: its installed 0.3.0 makes `installer/test.ps1` stop, and a local 0.4.0 MSI would stand in the way of the released one. The CI `installer` job (install, upgrade, uninstall) passed on `main` |
-| Release workflow, run by hand on `main` (`c09b40a`) | `windows`, `flatpak` and `checksums` jobs passed; `sha256sum --check SHA256SUMS` passes for the zip, the MSI and the bundle; the CI-built bundle installs in the VM and has `LICENSE` and the Linux `THIRD-PARTY-LICENSES.html` (GStreamer included) |
-| Flatpak version | `flatpak info` shows 0.4.0; `appstreamcli validate` passes |
-| Self-test inside the Flatpak, 8 s with `replay`, tone playing | x264; 1280×720 at 60 fps, 479 frames, 0 lagged, audio −13.5 dB; replay 3.90 s; 0 decode errors |
-| After `flatpak permission-reset` | The sharing dialog names the app ("Obs Lite quiere compartir su pantalla"). The camera, configured but no longer allowed, asked while that dialog had the focus and got "cancelled"; choosing it again showed *Camera* in the menu and *Allow Obs Lite to Use the Camera?*; *Deny* showed an error, and allowing it afterwards (as the privacy settings do) brought the overlay back |
-| Bug found and fixed | That error read "Portal request was cancelled"; it now says to choose the camera again or allow it in the privacy settings (#26, test added) |
-| Recording to the folder chosen earlier with *Browse* | 4.67 s, 1280×720, in `~/Descargas`, 0 decode errors |
 
 Not repeated for 0.4.0: the Windows checks whose code did not change since 0.3.0 (the preview
-scaling did change, but gives the same pixels and has a test); the mix limit on Windows (it needs
-two sound inputs; checked in the VM); the tray menu on Windows (unchanged); the Flatpak on a machine
-with a GPU.
+scaling did change, but gives the same pixels and has a test); the mix limit on Windows (it needs two sound inputs); the tray menu on Windows (unchanged).
 
 2026-10-23, after 0.4.0's checks: dependency updates and no preview pictures while the window is not
 shown. Idle CPU with the screen preview and desktop audio on, `main` against the change:
@@ -344,8 +244,6 @@ shown. Idle CPU with the screen preview and desktop audio on, `main` against the
 | Hotkeys with `global-hotkey` 0.9 (Windows) | `Ctrl+Alt+R`, `Ctrl+Alt+P` twice and `Ctrl+Alt+R` with VSCodium focused: 4.60 s file, pause excluded |
 | Windows, minimized | 1.9–2.6 % of one core before, 1.1–1.6 % after (six runs) |
 | Windows, shown | The same before and after (the screen was busy, so about 21 % in both) |
-| Linux VM (Flatpak), minimized with Super+H | The preview stopped 3.3 s after minimizing and came back 0.4 s after the window was shown again. CPU 4.0 % minimized against 4.1 % before the change: on Linux the preview pictures cost little, and the window stops being drawn either way |
-| Linux, frames reaching the capture | About 2 a second while idle, as GNOME sends a new one only when the screen changes; asking PipeWire for at most 5 a second gave 4.7 and more CPU, so it was not done |
 
 2026-10-24, the update dialog for 0.4.1, on the Windows laptop with a build numbered 0.3.9 so that
 the real check against GitHub found 0.4.0:
@@ -365,15 +263,12 @@ update dialog and the version changed:
 
 | Step | Result |
 |---|---|
-| Automated tests and clippy | 46 passed on Windows, 52 on Linux (one timing test ignored on both); clippy clean on 1.95 and stable on both |
+| Automated tests and clippy | 46 passed on Windows (one timing test ignored); clippy clean on 1.95 and stable |
 | Self-test 6 s 1080p60 (Windows) | Quick Sync; 350 frames, 0 lagged, 5.85 s, first frame a keyframe, audio −35 dB (whatever was playing), 0 decode errors |
 | Self-test with pause, 720p and `replay` (Windows) | 1280×720, 3.88 s, 233 frames, 0 lagged; replay 3.87 s; 0 decode errors |
-| Self-test 6 s with `replay` (Linux VM, release build outside the Flatpak) | x264; 1280×720, 5.88 s, 353 frames, 0 lagged; replay 3.82 s; 0 decode errors |
-| Finding, not new in 0.4.1 | In the VM, with nothing moving on the screen, the self-test failed with "no frames captured": GNOME sent no frame in 6 s. With the pointer moving it passed (the run above). The capture code is the same as in 0.4.0 |
 
-Not repeated for 0.4.1: the interface flow, hotkeys, the replay buffer from the interface, the
-installer on the test machine (the CI `installer` job covers it) and the Flatpak bundle itself
-(the CI `flatpak` job builds it), as none of that changed.
+Not repeated for 0.4.1: the interface flow, hotkeys, the replay buffer from the interface and the
+installer on the test machine (the CI `installer` job covers it), as none of that changed.
 
 2026-10-25, application audio and desktop audio together, on the Windows laptop: `ffplay` playing
 a 1 kHz tone, captured as application audio, while PowerShell played a 440 Hz tone; 4.9 s
@@ -390,30 +285,29 @@ recorded 1 kHz at −97.1 dBFS and 440 Hz at −31.1 dBFS: desktop audio switche
 starts. Not tested: a chosen output device (left as before by design).
 
 2026-10-25, recordings written in fragments, made regular when they stop. Windows on the laptop
-(Media Foundation), Linux in the VM (GStreamer), self-tests:
+(Media Foundation), self-tests:
 
-| Check | Windows | Linux |
+| Check | Windows |
 |---|---|---|
-| Normal stop, 8 s with `replay` | 7.88 s, 473 frames; replay 3.87 s; one index at the end, old ones as padding | 7.97 s, 478 frames; replay 3.90 s; the same layout |
-| Killed (`taskkill /F`, `kill -9`) partway | Plays: 5.72 s, 342 frames, 0 decode errors | Plays: 12.5 s, 733 frames, 0 decode errors, last fragment cut |
-| Packets of a 30 s fragmented file and of its regular copy (`ffmpeg -f framemd5`) | 3194 and 3194, identical (data and times) | 850 and 850 (8 s), identical |
-| Conversion time; size | 1.3 ms for 30 s; +7 KB (0.07 %) | — |
-| Warnings from `ffprobe -v warning` on the regular files | None | None |
+| Normal stop, 8 s with `replay` | 7.88 s, 473 frames; replay 3.87 s; one index at the end, old ones as padding |
+| Killed (`taskkill /F`) partway | Plays: 5.72 s, 342 frames, 0 decode errors |
+| Packets of a 30 s fragmented file and of its regular copy (`ffmpeg -f framemd5`) | 3194 and 3194, identical (data and times) |
+| Conversion time; size | 1.3 ms for 30 s; +7 KB (0.07 %) |
+| Warnings from `ffprobe -v warning` on the regular files | None |
 
 Windows' own media stack (`WMPlayer.OCX`) reads the regular files' durations; for a killed
-recording it reports 0 s, as there is no total duration in a fragmented file. With mp4mux's own
-`first-moov-then-finalise` mode, a recording killed partway did not open, so it is not used. Not
+recording it reports 0 s, as there is no total duration in a fragmented file. Not
 tested: a recording over 4 GiB end to end (the 64-bit offsets have a unit test), and opening the
 files in video editors (none on the test machines).
 
 2026-10-25, repairing a recording cut short, from the interface: a recording started with the
 button, obs-lite killed after about 6–8 s, then started again:
 
-| | Windows (`taskkill /F`) | Linux VM (`kill -9`) |
+| | Windows (`taskkill /F`) |
 |---|---|---|
-| Left by the kill | Fragmented, 19 fragments | Fragmented, 34 fragments, the last box cut |
-| After starting again | Regular: 5.72 s, 342 frames, no `ffprobe` warnings | Regular: 8.34 s, 480 frames, 0 decode errors |
-| Status bar | "Se recuperó la grabación interrumpida '…'" | The same |
+| Left by the kill | Fragmented, 19 fragments |
+| After starting again | Regular: 5.72 s, 342 frames, no `ffprobe` warnings |
+| Status bar | "Se recuperó la grabación interrumpida '…'" |
 
 Not tested: a power cut itself (the kill stands in for it; with a power cut the disk may also lose
 what was not yet flushed).
@@ -462,176 +356,16 @@ own entry above.
 
 | Step | Result |
 |---|---|
-| Automated tests and clippy | 54 passed on Windows (two ignored), 59 on Linux (one ignored); clippy clean on 1.95 and stable on both |
+| Automated tests and clippy | 54 passed on Windows (two ignored); clippy clean on 1.95 and stable |
 | Self-test 6 s 1080p60 (Windows) | Quick Sync; 352 frames, 0 lagged, 5.87 s, regular MP4, 0 decode errors, no `ffprobe` warnings |
 | Self-test with pause, 720p and `replay` (Windows) | 1280×720, 3.88 s, 233 frames; replay 3.85 s; both regular MP4, 0 decode errors |
 | Self-test killed after 6 s (Windows, `taskkill /F`) | Fragmented MP4 that plays: 5.72 s, 342 frames, 0 decode errors |
-| Self-test 8 s with `replay` (Linux VM) | x264; 472 frames, 0 lagged, 7.87 s; replay 3.78 s; both regular MP4, 0 decode errors |
-| Self-test killed partway (Linux VM, `kill -9`) | Fragmented MP4, last fragment cut, that plays: 12.5 s, 733 frames, 0 decode errors |
 
 Not repeated for 0.5.0: the checks of 0.4.1 whose code did not change (hotkeys, the tray menu, the
-webcam, the installer on the test machine and the Flatpak bundle itself; CI's `installer` and
-`flatpak` jobs build and test them).
+webcam and the installer on the test machine; CI's `installer` job builds and tests it).
 
 Not tested at all: NVIDIA (with this engine) and AMD encoders, Windows 10, multiple monitors,
 HDR displays.
-
-2026-10-27, Linux on a laptop with Intel UHD (Raptor Lake) and RTX 4060 GPUs: Pop!_OS 24.04 with
-COSMIC on Wayland, NVIDIA driver 595.104.02, 1920×1080 at 144 Hz. The 0.5.0 Flatpak could not record:
-the VA-API and NVENC encoders take only NV12, and obs-lite gave them I420.
-
-| Step | Result |
-|---|---|
-| Each encoder in the Flatpak (GStreamer 1.28), 120 frames 1080p60 of a test pattern | `vah264enc`, `vah264lpenc` and `nvh264enc` fail to link with I420 and encode with NV12; `x264enc` encodes with both |
-| Automated tests and clippy | 60 passed (one ignored) on 1.95 and stable; clippy clean on both for Linux; the new test fails with I420 (`vah264lpenc does not take I420`) |
-| Self-test 10 s 1080p60, Flatpak built from the change | `vah264enc` (Intel); 581 frames, 0 lagged, 9.68 s, H.264 High + AAC-LC, 0 decode errors |
-
-Not verified: recording with NVENC through obs-lite (VA-API comes first when both are present; only
-the 120-frame test above used NVENC); AMD. The system's GStreamer 1.24 `nvh264enc` (Ubuntu 24.04)
-fails with this driver ("Selected preset not supported") with either format.
-
-2026-10-27, same laptop, an encoder that is installed but fails at its first picture:
-
-| Step | Result |
-|---|---|
-| The system's GStreamer 1.24 without the VA-API encoders | `nvh264enc` fails ("Selected preset not supported"); `openh264enc` chosen in 0.63 s |
-| Trying one 1080p picture with all encoders (system GStreamer) | `vah264lpenc` chosen in 62 ms the first time, 13–14 ms the next two |
-| Automated tests and clippy | 61 passed (one ignored) on 1.95 and stable; clippy clean on both for Linux; the new test fails when the encoders are not tried |
-| Self-test 10 s 1080p60, Flatpak built from the change | `vah264enc`; 562 frames, 0 lagged, 9.38 s, 0 decode errors |
-
-2026-10-27, same laptop, COSMIC's screen-sharing portal crashing (xdg-desktop-portal-cosmic 1.11.0:
-"create_frame sent before the previous frame was destroyed", then the process exits):
-
-| Step | Result |
-|---|---|
-| What the app sees (`dbus-monitor`) | The stream ends and the portal's backend leaves the bus; no `Closed` signal reaches the session |
-| Self-test 60 s 1080p60, Flatpak built from the change, mouse moving | The portal crashed at 46.05 s; capture back at 46.65 s from the remembered choice, without the dialog. 59.45 s file, 3567 frames, 0 lagged, 0 decode errors |
-| A shared window closed, from the interface | "The source is no longer available…" and nothing else: capture not started again |
-| Automated tests and clippy | 60 passed (one ignored) on 1.95 and stable; clippy clean on both for Linux |
-
-Not verified: stopping sharing from the desktop (COSMIC has no control for it; GNOME has one),
-GNOME and other desktops with this change.
-
-2026-10-27, same laptop, a recording that cannot be written:
-
-| Step | Result |
-|---|---|
-| Automated tests | 66 passed (one ignored) on 1.95 and stable. New: a file that cannot be created is tried once and fails the recording at once; a recording or replay whose writes fail is still finished; an MP4 written to `/dev/full` (every write fails, as on a full disk) reports it on a later write and finishes in under 5 s. Each fails on the old code |
-| Self-test 8 s to `/dev/full`, Flatpak built from the change | "No space left on the resource" after 8.2 s; the first build of the change took 68 s, waiting for an end of stream that never came, which is fixed |
-| Self-test 8 s 1080p60 to a normal file | `vah264enc`; 436 frames, 0 lagged, 7.27 s, 0 decode errors |
-
-Not verified: the interface stopping the recording at once (no way to check the window from here);
-an encoder failing mid-recording on Linux (seen only with the system's GStreamer 1.24
-`vah264lpenc` on random noise, outside obs-lite); any of it on Windows.
-
-2026-10-27, fixes from a full-code audit (#53–#60), on the same laptop; Flatpak built from `main`
-with all of them:
-
-| Step | Result |
-|---|---|
-| Automated tests and clippy | 80 passed (one ignored) on 1.95 and stable on Linux; clippy clean on both for Linux and, cross-checked from Linux, for Windows. New tests each fail on the old code where there was one: output names, typed paths, the instance lock, settings written whole, the MP4 sync order and an interrupted conversion, the Linux language, the Flatpak folder check, the Escape and tray rules in Settings, duplicate hotkeys, the camera mode, the self-test length, and a stall in the mixer (50 ms of delay stayed before; within 10 ms after) |
-| Instance lock | With obs-lite open, `flock -n` on `instance.lock` from outside fails; after closing it succeeds |
-| Mixer, 440 Hz tone on the desktop, self-test 15 s | 14.67 s, no gaps (`silencedetect` −40 dB, 5 ms), energy above 2 kHz at −83 dB against −31.5 dB for the tone |
-| Camera overlay | Shows in the preview (with `on-disconnect=error`) |
-| A typed folder outside the Flatpak (`~/Documentos/prueba`) | Recording refused with the message to choose the folder with *Browse* |
-| Escape while waiting for a hotkey | Ends the wait; Settings stays open |
-| A hotkey already set for another action | Taken from it: the other shows "(none)" |
-
-Not verified: anything on Windows (no machine available), notably the audio capture rewrite
-(#57), the encoder error handling (#52) and the webcam mode and format changes (#58); unplugging
-a camera or an audio device; clearing hotkeys on a desktop; a real power cut during a conversion.
-
-2026-10-28, recording on the GPU with VA-API, same laptop (Intel iHD 26.3.5 in the Flatpak runtime,
-GStreamer 1.28; the system has GStreamer 1.24 and iHD 24.1). The build was run inside the Flatpak
-runtime (`flatpak run --command=`) and natively:
-
-| Step | Result |
-|---|---|
-| Self-test 8 s 1080p60, runtime | `vah264enc`, frames on the GPU; 444 frames, 60 fps, BT.709 (limited range) signalled, 0 decode errors; colours right |
-| Self-test with `preview shot 720`, runtime | 26 preview pictures of 640×360; a 1280×720 screenshot with the right colours |
-| Self-test with `pause replay`, runtime | 5.50 s for 9 s with 3 s paused, 330 frames; replay 3.42 s; 0 decode errors in both |
-| Self-test with `preview shot`, natively | `vah264lpenc`, frames on the GPU; 359 frames, 0 decode errors; preview and a 1920×1080 screenshot |
-| CPU and memory, self-test 40 s 1080p60 measured for 20 s, 3 runs each, runtime | 11.6 / 11.2 % of a core (third run dropped: the portal crashed during it; the recording went on, 2370 frames, 0 lagged) and 140 MB, against 42.6 / 41.6 / 43.6 % and 165 MB for `main` |
-| The preview made from the desktop's frame instead of the recording's | Intel's driver crashed (VEBOX) or the heap was corrupted within seconds, with one VA-API display or two: fixed by scaling the recording's surface |
-| Automated tests and clippy | 84 passed (one ignored) on 1.95 and stable natively, and the three new ones also inside the runtime; clippy clean on both for Linux and Windows. The new GPU test fails on the code before the preroll fix (a pipeline whose two sinks waited on each other) |
-
-Not verified: AMD; GNOME, KDE and other desktops (they may send other formats or layouts, which
-fall back to frames in memory); a window capture changing size while recording (scaled to fit
-with borders on the GPU, where frames in memory are cropped or padded); the interface (only the
-self-test was run).
-
-2026-10-29, the region and the webcam on the GPU, same laptop, the build run inside the Flatpak
-runtime. COSMIC's portal crashed every 10–20 s that day (also with `main`), and Steam was open, so
-CPU was measured in 5 s windows, dropping those with a crash, and compared only within the session:
-
-| Step | Result |
-|---|---|
-| Self-test 6 s with `preview shot` and `region`, `webcam`, and both at 720p | 960×540, 1920×1080 and 960×540 files, 348–385 frames, 0 lagged, 0 decode errors; the region is the middle of the screen, the magenta stand-in webcam is in the bottom-right corner, with and without the region; the screenshots are the whole 1920×1080 screen, as the app crops and pastes on them |
-| Preview pictures | 26 in 6 s (5 a second) once whole frames were kept 10 times a second; 19–21 with 5 |
-| CPU, `preview region webcam` | 20.7 / 22.5 / 27.1 % of a core and 185 MB on the GPU, against 40.7 / 44.5 % and 152 MB with the same build taking frames in memory. Recording alone on the GPU 12.4–14.3 %; the same in memory, and `main`, 81–104 % that day |
-| Per thread, recording on the GPU | The encoder's thread about 9 % of a core, converting 3 %, PipeWire 1.5 %; the preview adds about 2 % |
-| Automated tests and clippy | 87 passed (one ignored) on 1.95 and stable natively, and the GPU ones also inside the runtime; clippy clean on both for Linux and Windows |
-
-Not verified: a real webcam (only the stand-in picture of the self-test; the app gives the encoder
-the same scaled pictures as before); the interface; AMD; other desktops. With a region, memory is
-higher on the GPU (185 against 152 MB): whole frames are kept there for the preview, where in
-memory only the region is.
-
-2026-10-29, fixes from a review of the GPU path by five agents (four reviewers, one trying to refute
-each finding; 7 findings, 3 confirmed), same laptop:
-
-| Step | Result |
-|---|---|
-| Confirmed: an error in the crop, the webcam or the conversion of the first frame went unnoticed | The recording ran without video until stopped, with no fallback. Now the first surface is waited for (at most 3 s) before recording starts, and frames are taken in memory if it does not come |
-| Confirmed: a window that shrank past the region recorded the whole window | Now nothing new is recorded while it is past it: the last picture stays (in memory the picture is black) |
-| Confirmed: a webcam picture under 16 px a side (a small region) stopped the recording | A larger copy goes to the compositor, at the same place |
-| Rejected | A capture that ends cleanly before its first frame (speculative); the capture's frame rate on desktops sending frames only on damage (older than these changes); black frames from linear DMA-BUFs of another GPU (speculative on this path) |
-| Automated tests and clippy | 89 passed (one ignored) on 1.95 and stable natively, 3 runs; the GPU tests 5 runs in parallel inside the runtime; clippy clean on both for Linux and Windows. Two tests recording with the webcam at once had written to the same file, which made them fail or hang: each now has its own |
-| Self-test 8 s, plain and with `region webcam preview shot pause replay` | 457 and 322 frames, 0 lagged, 0 decode errors |
-
-Not verified: a driver on which the first frame really fails (the waiting was tested with pipelines
-that refuse the frame or give nothing back).
-
-2026-10-29, the figures for the README, same laptop, the Flatpak built from `main` (`a5c1179`),
-little else running. Each program shown the whole screen (1920×1080) with its audio, then
-recording it at 1080p60 with VA-API on the Intel GPU, 12 Mbit/s, a keyframe every 2 s, no
-B-frames; CPU and memory of every process in the Flatpak's sandbox (`measure.py`), in 8–10 s
-windows, dropping those with a crash of COSMIC's portal:
-
-| | Idle (preview + audio) | Recording |
-|---|---|---|
-| obs-lite | 3.4–3.6 % of a core (0.21–0.22 % of 16 threads), 115 MB, 4 windows | 11.0–11.2 % (0.69–0.70 %), 214–227 MB, 7 windows (2 dropped) |
-| OBS Studio 33.0 | 5.0–5.3 %, 279 MB, 4 windows | 8.7–9.0 % (0.54–0.56 %), 293–294 MB, 6 windows |
-
-The recording obs-lite made from the interface: 2 min 41 s, 1920×1080, 60 fps, 9663 frames, 0
-decode errors.
-
-2026-10-29, pausing a recording without pausing the replay buffer (audit finding 12), same laptop,
-the build run inside the Flatpak runtime:
-
-| Step | Result |
-|---|---|
-| Self-test 9 s with `pause` (the middle 3 s), twice | 5.45 / 5.65 s files, 0 decode errors; every video frame 1/60 s after the one before, no gap at the pause; audio: one step of 384 or 1408 samples instead of 1024 where the file goes on (the audio and video cut points fall up to one audio packet apart). The first build left 50 ms of audio out before the pause (made before it but coming after it), now kept |
-| Self-test 9 s with `pause replay` | File 5.45 s; replay 4.35 s; 0 decode errors |
-| Automated tests and clippy | 90 passed (one ignored) on 1.95 and stable; clippy clean on both for Linux and Windows |
-
-Not verified: Windows (the change is in the shared outputs, and the Windows encoder now keeps
-encoding while paused, as on Linux); pausing from the interface (the self-test pauses the same way).
-
-2026-10-29, release preparation for 0.6.0 (`main` plus the version bump), same laptop, the
-Flatpak built from it (metainfo release 0.6.0):
-
-| Step | Result |
-|---|---|
-| Self-test 8 s 1080p60 | `vah264enc`, frames on the GPU; 448 frames, 0 lagged, 7.47 s, 0 decode errors |
-| Self-test 8 s with `pause replay` | 5.00 s file, 3.60 s replay, 0 lagged, 0 decode errors |
-| Self-test 8 s with `region webcam preview shot` | 960×540, 489 frames, 0 lagged, 0 decode errors; 38 preview pictures; a 1920×1080 screenshot |
-| Automated tests and clippy | 90 passed (one ignored) on 1.95 and stable; clippy clean on both for Linux and Windows |
-| Flathub's linter | The metainfo passes `flatpak-builder-lint appstream`; the Flathub manifest passes `manifest` and builds offline with `org.flatpak.Builder` |
-
-Not verified for this release: any of the Windows changes since 0.5.0 on Windows (no machine
-available; only CI and cross-compiled clippy), notably the audio capture rewrite, the encoder
-error handling, the webcam mode changes and pausing without pausing the replay buffer.
 
 2026-10-29, the 0.6.0 release build on a fresh Windows 11 (a VirtualBox virtual machine): it did
 not start, "VCRUNTIME140.dll was not found". The build linked the Visual C++ runtime as a DLL,
@@ -653,10 +387,9 @@ VirtualBox's driver reports the error or writes nothing without one.
 | Step | Result |
 |---|---|
 | Every language in Settings › General | The interface switches at once and looked right in each, Japanese and Chinese included (drawn with the Windows fonts) |
-| Automated tests and clippy | 101 passed (two ignored) on Windows; clippy clean on 1.95 and stable; CI green on Windows and Linux |
+| Automated tests and clippy | 101 passed (two ignored) on Windows; clippy clean on 1.95 and stable; CI green on Windows |
 
-Not verified for this release: the Japanese and Chinese font lookup on Linux (fontconfig inside
-the Flatpak), and whether the translations read naturally (they are machine translations).
+Not verified for this release: whether the translations read naturally (they are machine translations).
 
 2026-11-22, release 0.8.0, Windows 11 (the release build of that branch), on a PC other than the
 laptop above, encoding on its Intel GPU (Quick Sync):
@@ -666,10 +399,9 @@ laptop above, encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080 at 60 fps, 369 frames, 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview` and `shot` | 1280×720 at 60 fps, 0 lagged; replay saved; 27 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | Start of a recording | The hardware encoder takes 0.5–1.5 s to start on this PC: three 6 s self-tests gave 257, 323 and 325 frames, and 0.7.0 built and run the same way gave 258, 324 and 326 |
-| Automated tests and clippy | 106 passed (two ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 106 passed (two ignored) on Windows; clippy clean on stable; CI green on Windows |
 
-Not verified for this release: the interface by hand, and Linux outside CI (the Flatpak is built
-and validated there).
+Not verified for this release: the interface by hand.
 
 2026-11-22, repairing damaged recordings more safely, Windows 11 (same PC as release 0.8.0):
 
@@ -701,8 +433,7 @@ out of memory).
 |---|---|
 | Automated tests and clippy | 117 passed (two ignored) on Windows; clippy clean on stable. The new camera test fails without the change (removing the camera waited the full 10 s the test's camera was stuck) |
 
-Not verified: a real camera driver that stops sending pictures; on Linux, stopping or recording
-while the screen-sharing dialog is open (only built and tested in CI).
+Not verified: a real camera driver that stops sending pictures.
 
 | Automated tests and clippy | 120 passed (two ignored) on Windows; clippy clean on stable. Each new test fails with its fix turned off |
 
@@ -754,16 +485,6 @@ release 0.8.0):
 Not verified: by hand, the hotkeys while Settings is open during a recording, and a window made
 smaller than its region.
 
-2026-11-23, Linux: portals, frames in memory, the encoder's end and shortcuts; built and tested
-in CI only (no Linux machine here):
-
-| Step | Result |
-|---|---|
-| Automated tests and clippy | 127 passed (two ignored) on Windows, clippy clean on stable; Linux in CI |
-
-Not verified: any of it by hand on a Linux desktop (a portal that does not answer, a desktop
-sending padded or offset frames, an encoder that does not drain, two quick hotkey changes).
-
 2026-11-23, the webcam anywhere and at any size, Windows 11 (same PC as release 0.8.0):
 
 | Step | Result |
@@ -792,11 +513,10 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080, 462 frames, 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 439 frames, 0 lagged; replay saved; 36 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60, 3 runs each against 0.8.0 (measured on `main` before the webcam changes, then with `webcam`) | 4.33 s of CPU and 230 MB at the peak against 4.58 s and 228 MB for 0.8.0; with the webcam, no difference from before the webcam changes. The executable is 7,678,976 bytes (0.8.0: 7,674,880) |
-| Automated tests and clippy | 131 passed (two ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 131 passed (two ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: the webcam placed by dragging and kept after a
-restart, and each source's right-click options. Not verified for this release: Linux outside CI
-(the Flatpak is built and validated there).
+restart, and each source's right-click options.
 
 2026-11-23, release 0.9.1, Windows 11 (the release build of that branch), same PC as release 0.9.0,
 encoding on its Intel GPU (Quick Sync):
@@ -806,12 +526,11 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080, 6.3 s written (the encoder starts late on this PC, as with 0.9.0), 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 3.9 s (the paused third left out), 0 lagged; replay saved (1280×720); 29 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60, 3 runs each alternating with the 0.9.0 release | 2.67–3.42 s of CPU and 221–222 MB at the peak, against 2.58–3.00 s and 222–223 MB for 0.9.0: the same within run-to-run noise (nothing new runs while recording). The executable is 7,706,624 bytes (0.9.0: 7,681,536) |
-| Automated tests and clippy | 136 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 136 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: *Update now* from a build labelled 0.8.99 installed
 with its own MSI, which installed the 0.9.0 release's package and opened Obs Lite again with no
-notice; the website opened with `?file=zip` and `?file=msi`. Not verified for this release: Linux
-outside CI (nothing changes there; the Flatpak is built and validated in CI).
+notice; the website opened with `?file=zip` and `?file=msi`.
 
 2026-11-28, release 0.9.2, Windows 11 (the release build of that branch), same PC as release 0.9.1,
 encoding on its Intel GPU (Quick Sync):
@@ -821,12 +540,12 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080, 7 s written (the encoder starts late on this PC, as with 0.9.1), 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 4 s (the paused third left out), 0 lagged; replay saved; 19 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60, 3 runs each alternating with the 0.9.1 release | 2.16–3.52 s of CPU and 223–224 MB at the peak, against 2.78–3.30 s and 223–224 MB for 0.9.1: the same within run-to-run noise (nothing new runs while recording). The executable is 7,731,200 bytes (0.9.1: 7,709,184), the Portuguese texts and the save window |
-| Automated tests and clippy | 138 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 138 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: *File › Export Settings* in a portable copy, saved as
 `settings.json` next to `obs-lite.exe`; that copy then kept a changed setting after a restart, and
 the settings in `%APPDATA%` were left as they were. Not verified for this release: the Portuguese
-interface on screen, and Linux outside CI (the Flatpak is built and validated there).
+interface on screen.
 
 2026-11-28, release 0.9.3, Windows 11 (the release build of that branch), same PC as release 0.9.2,
 encoding on its Intel GPU (Quick Sync):
@@ -836,12 +555,10 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080, 7 s written (the encoder starts late on this PC, as with 0.9.2), 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 4 s (the paused third left out), 0 lagged; replay saved; 32 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60, 3 runs each alternating with the 0.9.2 release | 3.00–4.23 s of CPU and 227–233 MB at the peak, against 4.23–4.91 s and 225–230 MB for 0.9.2: the same within run-to-run noise (nothing changes while recording). The executable is 7,731,712 bytes (0.9.2: 7,733,760) |
-| Automated tests and clippy | 138 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 138 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: *Download* in the new-version notice of a build
 labelled 0.9.1 opened the website in the default browser (Firefox) instead of the Documents folder.
-Not verified for this release: Linux outside CI (ashpd 0.14.3 changes nothing Obs Lite uses; the
-Flatpak is built and validated in CI).
 
 2026-12-04, release 0.9.4, Windows 11 (the release build of that branch), same PC as release 0.9.3,
 encoding on its Intel GPU (Quick Sync):
@@ -851,13 +568,12 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 8 s 1080p60 | Quick Sync; 1920×1080, 472 frames encoded, 0 lagged |
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 0 lagged; replay saved; 31 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60, 3 runs each alternating with the 0.9.3 release | 3.25–4.67 s of CPU and 221–225 MB at the peak, against 2.61–4.59 s and 221–223 MB for 0.9.3: the same within run-to-run noise (nothing changes while recording). The executable is 7,743,488 bytes (built from `main` before this release's changes: 7,731,712) |
-| Automated tests and clippy | 139 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 139 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: with *Show notifications* on, saved files showed a
 Windows notification headed *Obs Lite* (on the build of #137). The tray icon was grey when idle, half transparent with only the replay buffer running, in
 full colour while recording, and half transparent again once that recording stopped while the
-replay buffer went on. Not verified for this release: notifications and the tray icon on Linux
-outside CI (the Flatpak is built and validated there), and Windows 10.
+replay buffer went on. Not verified for this release: Windows 10.
 
 2026-12-04, display capture through DXGI Desktop Duplication (#146: Minecraft Java in full screen
 recorded as one frozen picture on Windows 10), on the Windows 11 laptop of the releases above. The
@@ -888,7 +604,7 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 0 lagged; replay saved; 31 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | CPU and memory, self-test 20 s 1080p60 with a window changing colour every frame on screen, 4 runs each alternating with the 0.9.4 release | 1.92–2.47 s of CPU and 215–216 MB at the peak, against 2.00–2.48 s and 220–221 MB for 0.9.4: the same CPU and 5 MB less memory. In 5 s of that window, Desktop Duplication captured 292 frames and 0.9.4 (Windows Graphics Capture) 235. Runs with whatever else was on screen varied from 1.3 to 4.4 s for both builds, too much to compare. The executable is 7,768,064 bytes (0.9.4: 7,745,536) |
 | Webcam moved while recording, self-test 20 s with `webcam`, 3 runs each alternating with `main` before that change (#142) | 3.83–5.12 s of CPU and 225–226 MB at the peak, against 2.72–4.94 s and 224 MB: the same within run-to-run noise |
-| Automated tests and clippy | 142 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 142 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
 Checked by hand with this release's changes: with the preview turned off (the build of #141), Obs
 Lite used about half the CPU with its window open (0.2–0.3 % instead of 0.5 %, a video playing on
@@ -897,8 +613,7 @@ followed. The volume sliders showed 100 % in the middle, with a mark there; a cl
 handle did not move it, not even for a moment, a drag from the handle did, and a double click
 went back to 100 %. After turning the preview off and on with a new source, the new source was
 shown (#153). Long window titles fit on one line in the *+* menu, and a muted meter is visible.
-Display capture of a game in full screen: see the section above. Not verified for this release:
-Linux outside CI (the Flatpak is built and validated there), and Windows 10.
+Display capture of a game in full screen: see the section above. Not verified for this release: Windows 10.
 
 2026-12-05, Window Capture of a game in full screen (#146: the reporter's Minecraft Java, still
 recorded as one frozen picture with Window Capture on 0.9.5), on the Windows 11 laptop of the
@@ -930,10 +645,9 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 0 lagged; replay saved; 29 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | Window Capture of a window in full screen, self-test 8 s (`window=fstest`, the OpenGL program of the section above) | 444 frames encoded, 0 lagged, the picture moving every second of the file |
 | CPU and memory, self-test 20 s 1080p60 with a window changing colour every frame on screen, 3 runs each alternating with 0.9.5 (built from its commit) | 2.59–2.84 s of CPU and 207–215 MB at the peak, against 2.42–3.06 s and 207–215 MB for 0.9.5: the same (Display Capture is unchanged). The executable is 7,791,616 bytes (0.9.5: 7,768,064) |
-| Automated tests and clippy | 144 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows and Linux |
+| Automated tests and clippy | 144 passed (three ignored) on Windows; clippy clean on stable; CI green on Windows |
 
-Not verified for this release: Windows 10 and the real Minecraft (see the section above), and
-Linux outside CI (unchanged in this release; the Flatpak is built and validated there).
+Not verified for this release: Windows 10 and the real Minecraft (see the section above).
 
 2026-12-05, fewer wake-ups (desktop sound checked every 20 ms after 50 ms without a packet, the
 window drawn 4 times a second while recording with silent meters), Windows 11 on the same PC as
@@ -962,7 +676,6 @@ same PC, release builds:
 | *Ctrl+A* and *Ctrl+C* in that field, then the clipboard read by another program | The field's path |
 | Executable | 7,857,152 bytes against 7,791,616 for `main` (+64 KB) |
 
-Not verified: Linux outside CI (X11 and Wayland get their own clipboard crates, built in CI).
 
 2026-12-05, the desktop sound checked every 10 ms instead of every 20 ms once nothing has played
 for 50 ms, Windows 11 on the same PC, release builds. With 20 ms, the first packets of a sound that
@@ -1032,7 +745,6 @@ change:
 | Executable | 8,231,424 bytes against 7,855,616 (+367 KB, from egui's new text and font crates) |
 | Automated tests and clippy | 145 passed; clippy clean |
 
-Not verified: Linux outside CI.
 
 2026-12-05, a recording starting late, Windows 11 on the same PC (Intel UHD, Quick Sync), release
 builds of `main` and the change. Timing each step of starting the encoder showed that listing the
@@ -1094,10 +806,9 @@ encoding on its Intel GPU (Quick Sync):
 | CPU cycles, window open, preview on, 20 s, 3 runs each | 0.9.6 131.0 / 135.9 / 119.6 million a second (128.8), 0.9.7 105.7 / 92.9 / 96.6 (98.4) |
 | Memory with the window open, before and after one recording | 0.9.6 102.3 and 97.5 MB private, 0.9.7 101.1 and 97.4 MB |
 | Executable | 8,231,424 bytes (0.9.6: 7,791,616) |
-| Automated tests and clippy | 145 passed (three ignored) on Windows; clippy clean; CI green on Windows and Linux |
+| Automated tests and clippy | 145 passed (three ignored) on Windows; clippy clean; CI green on Windows |
 
-Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards, and Linux
-outside CI (the clipboard and the egui update; the Flatpak is built and validated there).
+Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards.
 
 2026-12-06, Preview FPS setting (Settings › Video), Windows 11, the same PC (Intel UHD drives the
 screen, RTX 4060), release builds, a window moving a square every 16 ms on screen:
@@ -1110,7 +821,7 @@ screen, RTX 4060), release builds, a window moving a square every 16 ms on scree
 | Executable | 8,262,656 bytes (`main`: 8,260,096) |
 | Automated tests and clippy | 170 passed (three ignored) on Windows, with `main` merged in; clippy clean |
 
-Not verified: Linux outside CI; a recording from the window at 30 preview fps (the self-test
+Not verified: a recording from the window at 30 preview fps (the self-test
 records with the same capture thread making the preview pictures).
 
 2026-12-06, release 0.9.8, Windows 11 (the release build of that branch), same PC as release 0.9.7,
@@ -1122,10 +833,8 @@ encoding on its Intel GPU (Quick Sync):
 | Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 359 frames, 0 lagged; replay saved; 30 preview pictures, the last 640×360; a 1920×1080 screenshot |
 | Window open, preview on (5 fps), then recording 1080p60 from the window with a square changing colour every 16 ms, 15 s each, 3 runs each alternating with the published 0.9.7 portable copy | Idle: 0.9.7 11.9 / 12.3 / 12.7 % of one core, 0.9.8 10.5 / 11.6 / 12.4 %; 99 MB private for both. Recording: 0.9.7 19.9 / 19.0 / 23.1 %, 0.9.8 25.1 / 19.8 / 19.0 %; 271 MB private for both. The same within the noise (both idle figures include meters moving with sound and an editor redrawing on screen) |
 | Window open, preview on, every other window minimized so nothing on screen moves, 15 s, 3 runs each alternating | 0.9.7 11.6 / 11.7 / 11.8 % of one core, 0.9.8 11.9 / 12.9 / 13.8 %, both with the microphone's meter moving with the room's sound; 0.9.8 with the microphone off: 5.2 / 5.7 % (about 0.3 % of 16 threads, as in the README). 98–99 MB private for both |
-| Flatpak (CI) | 13,967,360 bytes installed (13.3 MB, as in the README and the website) |
 | Hand test by the owner | Push-to-talk on Right Alt with an administrator window in front, typing AltGr characters, and a recording heard only while the key was held; Preview FPS; *File › Check for updates…* |
 | Executable | 8,262,656 bytes (0.9.7 as published: 8,233,472) |
-| Automated tests and clippy | 170 passed (three ignored) on Windows; clippy clean; CI green on Windows and Linux |
+| Automated tests and clippy | 170 passed (three ignored) on Windows; clippy clean; CI green on Windows |
 
-Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards, and Linux
-outside CI (push-to-talk with a desktop's portal; the Flatpak is built and validated there).
+Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards.

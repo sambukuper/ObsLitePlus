@@ -165,8 +165,7 @@ pub struct CameraShared {
     pub sink: Mutex<Option<Sink>>,
     /// Set while the window is not shown: pictures are kept but do not wake it.
     pub hidden: AtomicBool,
-    /// The camera is open: stopping its thread takes a moment. Before (on Linux, while the user
-    /// is asked for access) it could take any time.
+    /// The camera is open: stopping its thread takes a moment.
     opened: AtomicBool,
     stop: AtomicBool,
 }
@@ -251,6 +250,7 @@ impl CameraShared {
 
     /// A captured picture: to the recording (if any), then to the preview.
     pub(crate) fn deliver(&self, frame: CameraFrame, repaint: Option<&eframe::egui::Context>) {
+        let _p = crate::profiler::scope("camera/deliver");
         if let Some(sink) = self.sink.lock().unwrap().as_ref() {
             sink(&frame);
         }
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn removing_a_camera_still_asking_for_access_does_not_wait_for_the_answer() {
-        // Linux asks the user for the cameras: the answer may take any time.
+        // Asking the user for the cameras may take any time.
         let (answer, answered) = std::sync::mpsc::channel::<()>();
         let camera = Camera::start_with(
             move |shared, _| {

@@ -107,13 +107,14 @@ fn stream(kind: InputKind, device_id: Option<&str>, shared: &InputShared, follow
         }
         let usable = raw.len() / 4 * 4;
         if usable > 0 {
+            let _p = crate::profiler::scope("audio/capture_packets");
             let bytes: Vec<u8> = raw.drain(..usable).collect();
             shared.deliver(bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect());
             last_sound = Instant::now();
         } else if last_sound.elapsed() >= Duration::from_millis(50) {
             // Polled every 5 ms against 10 ms packets, half the polls find nothing: only a
             // longer wait is silence. Otherwise the meter dropped between packets and every
-            // packet woke the window, about 100 times a second (as on Linux, after 50 ms).
+            // packet woke the window, about 100 times a second.
             shared.silent();
         }
         if follows_default && checked.elapsed() >= Duration::from_secs(1) {

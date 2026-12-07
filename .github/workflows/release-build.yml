@@ -3,7 +3,7 @@ name: Release build
 # Run by hand on main once the release is prepared; the release tag then goes on
 # that same commit. It produces the portable zip (executable,
 # LICENSE and third-party license notices), the MSI installer with the same
-# files, the Linux Flatpak bundle, and their SHA-256 as one artifact, with a
+# files, and their SHA-256 as one artifact, with a
 # build provenance attestation for each file.
 on:
   workflow_dispatch:
@@ -67,52 +67,9 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  flatpak:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      # Keep version and hashes in sync with ci.yml (same release, Linux build).
-      - name: Install cargo-about
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 20 --max-time 90 -o cargo-about.tar.gz https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.2/cargo-about-0.9.2-x86_64-unknown-linux-musl.tar.gz
-          echo "9099a59e820c38a68b9d65f300662a567d56562f9a10f6aa4c7e86c17c2566af  cargo-about.tar.gz" | sha256sum --check
-          tar xzf cargo-about.tar.gz
-          echo "$RUNNER_TEMP/cargo-about-0.9.2-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
-      - name: Third-party licenses
-        run: cargo about generate --locked --fail --target x86_64-unknown-linux-gnu about.hbs -o THIRD-PARTY-LICENSES.html
-      # The Flatpak build has no network; it reads the crates from ./vendor.
-      - name: Vendor crates
-        run: cargo vendor --locked vendor > /dev/null
-      - name: Build
-        run: >-
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean
-          --repo=flatpak-repo build-flatpak packaging/flatpak/io.github._25Dark25.ObsLite.yml
-      # The bundle names Flathub as the place to get the runtime from.
-      - name: Bundle
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          mkdir dist
-          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-            flatpak-repo "dist/obs-lite-$version-linux-x86_64.flatpak" io.github._25Dark25.ObsLite
-          sha256sum dist/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: flatpak
-          path: dist/
-          if-no-files-found: error
-
   checksums:
-    needs: [windows, flatpak]
-    runs-on: ubuntu-latest
+    needs: [windows]
+    runs-on: windows-latest
     timeout-minutes: 10
     # Only this job signs, and only the attestation: it needs an OIDC token for Sigstore.
     permissions:
@@ -127,6 +84,7 @@ jobs:
           merge-multiple: true
       - name: SHA256SUMS
         working-directory: dist
+        shell: bash
         run: |
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS

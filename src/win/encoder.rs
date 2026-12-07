@@ -77,6 +77,7 @@ impl Muxer for Com<Mp4> {
     }
 
     fn write(&self, video: bool, packet: &Packet) -> Result<(), String> {
+        let _p = crate::profiler::scope("mux/write");
         self.0.write(video, packet).map_err(|e| e.to_string())
     }
 
@@ -186,6 +187,7 @@ impl Canvas {
     /// context, so handing it over earlier showed up as half-drawn frames. A GPU that cannot
     /// convert fails the recording: its frames would be empty (green).
     fn snapshot(&self, slot: usize) -> windows::core::Result<()> {
+        let _p = crate::profiler::scope("encoder/snapshot");
         let ctx = &self.context.0;
         unsafe {
             {
@@ -250,6 +252,8 @@ impl Encoder {
         started: Arc<AtomicBool>,
         outputs: Arc<Mutex<Outputs>>,
     ) -> Result<Self, String> {
+        // Timed as "encoder/startup": the first frame waits on this while recording.
+        let _p = crate::profiler::scope("encoder/startup");
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let media = Media::start().map_err(|e| e.to_string())?;
         Self::create(device, s, clock, started, outputs, media)
@@ -342,6 +346,7 @@ impl Encoder {
     /// the part of it starting at `region`'s origin, or all of it, scaled to fit if the source
     /// changed size (a resized window).
     pub fn push_frame(&self, source: &ID3D11Texture2D, (w, h): (u32, u32), region: Option<(u32, u32)>) {
+        let _p = crate::profiler::scope("encoder/push_frame");
         let canvas = &self.inner.canvas;
         let (ctx, dst) = (&canvas.context.0, &canvas.texture.0);
         let _gpu = canvas.lock.lock().unwrap();
@@ -413,6 +418,7 @@ impl Encoder {
     /// Takes a webcam picture already scaled to `rect` (see `overlay_rect`) and draws it onto
     /// the canvas right away, so the camera keeps moving while the screen does not.
     pub fn push_overlay(&self, rect: PixelRect, pixels: &[u8]) {
+        let _p = crate::profiler::scope("encoder/push_overlay");
         let canvas = &self.inner.canvas;
         // In the same order as `push_frame`, which runs on another thread.
         let _gpu = canvas.lock.lock().unwrap();
@@ -426,6 +432,7 @@ impl Encoder {
     }
 
     pub fn push_audio(&self, pcm: Vec<u8>) {
+        let _p = crate::profiler::scope("encoder/push_audio");
         if let Some(tx) = &self.audio_tx {
             let _ = tx.send(pcm);
         }
@@ -538,6 +545,7 @@ fn produce_frames(inner: &Inner) {
         // Descheduled for more than a frame: skip ahead rather than drift from real time.
         let current = (now.as_nanos() * fps as u128 / 1_000_000_000) as u64;
         if current > n + 1 {
+            crate::profiler::count_by("drops/producer_skip", current - n);
             inner.lagged.fetch_add(current - n, Ordering::Relaxed);
             n = current;
         }
@@ -574,6 +582,7 @@ impl FrameQueue {
         while self.frames.len() >= FRAME_TEXTURES - IN_FLIGHT {
             self.frames.pop_front();
             dropped += 1;
+            crate::profiler::count("drops/queue_full");
         }
         loop {
             let slot = self.next;
@@ -634,6 +643,7 @@ fn encode_video(inner: &Inner, h264: Com<H264>) {
                     }
                     let texture = inner.canvas.converter.0.texture(slot);
                     // The encoder would not ask again: stop, keeping what was encoded.
+                    let _p = crate::profiler::scope("encoder/h264_push");
                     if let Err(e) = h264.push(texture, n as i64 * TICKS_PER_SECOND / fps, TICKS_PER_SECOND / fps) {
                         inner.output.lock().unwrap().record_error(e.to_string());
                         break;
@@ -647,7 +657,7 @@ fn encode_video(inner: &Inner, h264: Com<H264>) {
                     }
                 }
             },
-            VideoEvent::HaveOutput => match h264.pull() {
+            VideoEvent::HaveOutput => match pull_timed(&h264) {
                 Ok(Some(packet)) => inner.output.lock().unwrap().video(packet, || h264.output_type().map(Com).map_err(|e| e.to_string())),
                 Ok(None) => {}
                 // Asking again would fail the same way, forever on the software encoder.
@@ -662,11 +672,17 @@ fn encode_video(inner: &Inner, h264: Com<H264>) {
     }
 }
 
+fn pull_timed(h264: &H264) -> windows::core::Result<Option<Packet>> {
+    let _p = crate::profiler::scope("encoder/h264_pull");
+    h264.pull()
+}
+
 /// Encodes the mixer's PCM to AAC until the encoder is finished.
 fn encode_audio(inner: &Inner, aac: Com<Aac>, rx: Receiver<Vec<u8>>) {
     let mut aac = aac.0;
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     for pcm in rx {
+        let _p = crate::profiler::scope("encoder/aac_encode");
         match aac.encode(&pcm) {
             Ok(packets) => inner.output.lock().unwrap().audio(packets),
             Err(e) => {

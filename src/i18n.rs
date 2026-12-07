@@ -91,7 +91,6 @@ impl Language {
     }
 
     /// From a Windows language id.
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn from_lang_id(id: u16) -> Self {
         // zh-TW, zh-HK, zh-MO and zh-Hant; every other Chinese is simplified.
         const TRADITIONAL: [u16; 4] = [0x0404, 0x0C04, 0x1404, 0x7C04];

@@ -1,7 +1,7 @@
 # Obs Lite
 
-Lightweight screen recorder for Windows and Linux, a small alternative to OBS Studio for recording:
-on Windows a single ~8 MB `.exe`, on Linux a ~4 MB Flatpak, with no bundled browser. The interface
+Lightweight screen recorder for Windows, a small alternative to OBS Studio for recording:
+a single ~8 MB `.exe`, with no bundled browser. The interface
 follows OBS Studio, so OBS users find everything where they expect it.
 
 **Website and downloads: <https://25dark25.github.io/ObsLite/>** (in the same 11 languages as the app)
@@ -22,26 +22,12 @@ Measured on Windows 11 on a laptop with an RTX 4060 GPU, encoding on its Intel i
 (Quick Sync), without a webcam; your numbers will vary. About 40 MB of the recording figure is the
 queue of converted frames that keeps the encoder from dropping frames when it briefly stalls.
 
-| Linux | Idle (preview + audio) | Recording 1080p60 + audio |
-|---|---|---|
-| Memory (PSS) | ~115 MB | ~225 MB |
-| CPU (16 threads) | ~0.2 % | ~0.7 % |
-
-Measured with the Flatpak on Pop!_OS 24.04 (COSMIC, Wayland) on the same laptop, recording the
-whole screen with VA-API on its Intel GPU, without a webcam; memory is the proportional set size of
-every process in the Flatpak's sandbox. With VA-API (Intel, AMD) each frame stays on the GPU, as on
-Windows. With NVENC or a software encoder it is still copied and converted on the CPU, which costs
-more.
-
 ## Obs Lite vs OBS Studio
 
 Obs Lite does one thing, record, and leaves out what it would need a much larger program for.
 
 | | Obs Lite | OBS Studio |
 |---|---|---|
-| Linux Flatpak: download / installed | 4.2 MB / 13.3 MB | 225 MB / 593 MB |
-| Linux, idle: memory / CPU (one core) | 115 MB / 3.5 % | 279 MB / 5.2 % |
-| Linux, recording 1080p60: memory / CPU (one core) | 225 MB / 11 % | 294 MB / 9 % |
 | Record the screen or a window, with desktop audio and microphone | ✓ | ✓ |
 | Replay buffer | ✓ | ✓ |
 | Recording kept after a crash | ✓ (fragmented MP4, repaired at the next start) | ✓ (MKV, or hybrid MP4) |
@@ -54,15 +40,8 @@ Obs Lite does one thing, record, and leaves out what it would need a much larger
 | Formats | H.264 + AAC in MP4 | H.264, HEVC, AV1… in MP4, MKV, MOV… |
 | Interface languages | 11 | many |
 
-The sizes are OBS Studio 33.0 from Flathub (2026-10-27) and Obs Lite 0.9.8 (2026-12-06), both on
-the same runtime (`org.freedesktop.Platform` 26.08), measured with `flatpak info`. Memory and CPU were
-measured on 2026-10-29 on the laptop above, Obs Lite built from `main`: both showing and then
-recording the whole screen with its audio, with VA-API on the Intel GPU at 12 Mbit/s, a keyframe
-every 2 s and no B-frames. Recording, OBS takes a little less CPU; Obs Lite less memory.
-
 > **Status: early (0.9.8).** Obs Lite has been tested on Windows on a single machine
-> (Windows 11, laptop with Intel and NVIDIA GPUs) and, on Linux, in a virtual machine (Ubuntu
-> 26.04, GNOME) and on a laptop (Pop!_OS 24.04, COSMIC, Intel and NVIDIA GPUs); see
+> (Windows 11, laptop with Intel and NVIDIA GPUs); see
 > [docs/TESTING.md](docs/TESTING.md) for what was and was not verified. It has
 > not had any security audit or independent code review. Most of the code was written with an AI
 > coding assistant (Claude Code) and then built and tested as described there.
@@ -77,9 +56,6 @@ every 2 s and no B-frames. Recording, OBS takes a little less CPU; Obs Lite less
 - A GPU with a working driver (NVIDIA, Intel or AMD). Its hardware H.264 encoder is used; without
   one, the Windows software encoder takes over (more CPU). Tested: Intel Quick Sync, and the
   software encoder.
-- Linux: Flatpak, PipeWire and a desktop with the screen-sharing portal (GNOME, KDE Plasma and
-  most Wayland desktops). Tested: GNOME 50 on Wayland with the x264 software encoder, and COSMIC
-  (Pop!_OS 24.04) with Intel VA-API.
 
 ## Quick start
 
@@ -91,18 +67,13 @@ every 2 s and no B-frames. Recording, OBS takes a little less CPU; Obs Lite less
    - `obs-lite-X.Y.Z-portable-windows-x64.zip`, the portable version: unzip it anywhere and run
      `obs-lite.exe`. There is nothing to install. To keep its settings in that folder too, see
      [Configuration](#configuration).
-   - `obs-lite-X.Y.Z-linux-x86_64.flatpak`, for Linux. Install it with
-     `flatpak install --user obs-lite-X.Y.Z-linux-x86_64.flatpak` (it fetches the runtime from
-     Flathub the first time) and start *Obs Lite* from the applications menu. A newer bundle
-     installs over it.
 2. Press *Start Recording* (*Iniciar Grabación* in Spanish), or `Ctrl+Alt+R`. By default it
    records the main display and desktop audio at 60 fps to your *Videos* folder.
-   On Linux, the desktop first asks which screen or window to share.
 
 ## Interface
 
 Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
-(in the system's language, on Linux its locale; change it in Settings › General):
+(in the system's language; change it in Settings › General):
 
 - **Preview** on top and, below it, the **Sources**, **Audio Mixer** and **Controls** docks.
   Right-click the preview to take a screenshot, or untick *Enable Preview* to stop drawing it:
@@ -175,13 +146,12 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
   Japanese and Chinese** (Simplified and Traditional). Brazilian Portuguese was translated by a
   user; all the others but English and Spanish are machine translations, so corrections are
   welcome: each language is one file in [src/i18n/](src/i18n/). Japanese and Chinese use the
-  system's font for those characters (on Linux, found with fontconfig); without one, Obs Lite shows
-  in English and says why.
+  system's font for those characters; without one, Obs Lite shows in English and says why.
 - **Update notice**: at start-up it asks GitHub for the latest release and, if there is a newer
   one, says so in a dialog (and in the status bar) with a link to the
   [website](https://25dark25.github.io/ObsLite/), which offers the same kind of file: the
   installer if Obs Lite was installed with it, otherwise the portable zip.
-  *File › Check for updates…* checks again on Windows, even with the start-up check off, and
+  *File › Check for updates…* checks again, even with the start-up check off, and
   reports a failed check or that the app is up to date. It also shows a release you skipped.
   A copy installed with the installer also offers *Update now*: it downloads the new installer,
   checks it against its SHA-256 published by GitHub, closes, installs it with only a progress bar
@@ -192,35 +162,10 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
   affected): frames are scaled down to the size the preview is drawn at, averaging every pixel,
   so text stays legible.
 
-## Linux
-
-The same interface and recordings, with what Linux desktops allow:
-
-- **Screen or window**: *Sources › + › Screen or Window Capture…* asks the desktop, which shows
-  its sharing dialog. With *Remember this decision* ticked it asks only once; choosing the source
-  again asks again. Works on Wayland and X11 (through PipeWire).
-- **Global hotkeys** go through the desktop, which keeps them: Obs Lite proposes its combinations
-  and GNOME asks to confirm them; they can be changed in the system's keyboard settings.
-  Push-to-talk needs a desktop that tells when a shortcut is let go; otherwise Mic/Aux stays on
-  after the first press.
-- **Webcam**: the desktop asks for permission the first time a camera is chosen.
-- **Encoding** with GStreamer: VA-API (Intel/AMD) or NVENC if the GPU has them, otherwise x264.
-  With VA-API the desktop's frames go to the encoder without leaving the GPU, the region and the
-  webcam included.
-- **Not on Linux**: application audio, hiding Obs Lite from capture (Wayland cannot keep a window
-  out of a capture) and the update notice. So a capture of the whole screen shows Obs Lite, with
-  its preview inside itself; capture a window instead, or minimize Obs Lite while recording.
-- **Privacy**: the Flatpak has no network access. It can use the display, the GPU, the sound
-  server (desktop audio and the microphone; there is no portal for desktop audio) and the *Videos*
-  folder; the screen, the webcam, hotkeys and any other folder go through the desktop, which
-  asks. The full list, with the reason for each, is in
-  [the manifest](packaging/flatpak/io.github._25Dark25.ObsLite.yml).
-
 ## Configuration
 
 Everything is set from the interface (*Settings* and the docks) and saved in
-`%APPDATA%\obs-lite\settings.json` (on Linux,
-`~/.var/app/io.github._25Dark25.ObsLite/config/obs-lite/settings.json`). Delete that file to go back to the defaults: main display,
+`%APPDATA%\obs-lite\settings.json`. Delete that file to go back to the defaults: main display,
 cursor captured, desktop audio on, microphone off, 60 fps, native resolution, medium quality,
 output to the *Videos* folder, hotkeys `Ctrl+Alt+R` and `Ctrl+Alt+P`, Obs Lite hidden from capture,
 notifications off, preview on, update check on, 20 s replay buffer.
@@ -249,9 +194,8 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
   last recording started is repaired; for any other, `ffmpeg -i in.mp4 -c copy out.mp4` turns it
   into a regular MP4.
 - While the Windows session is locked, Windows delivers no new frames.
-- A window resized while recording keeps the recording's size: on Windows it is scaled down to
-  fit (never up, so a smaller window stays sharp) and centred, with black around it; on Linux it
-  is cropped or padded with black.
+- A window resized while recording keeps the recording's size: it is scaled down to
+  fit (never up, so a smaller window stays sharp) and centred, with black around it.
 - On a laptop with two GPUs the image is captured, and so encoded, on the GPU driving the display
   (usually the integrated one).
 - A PC without a GPU driver (for example a virtual machine without graphics acceleration) cannot
@@ -265,8 +209,8 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
   the application captured on its own, so that application is heard twice. The application is
   chosen among applications with a window and found again by executable name; if it starts after
   Obs Lite, its audio is picked up when the recording starts.
-- Hotkeys need Ctrl or Alt (F-keys excepted), and are off while Settings is open. On Windows,
-  push-to-talk can also be Right Alt or Right Ctrl alone; while it is, Obs Lite is told of every
+- Hotkeys need Ctrl or Alt (F-keys excepted), and are off while Settings is open.
+  Push-to-talk can also be Right Alt or Right Ctrl alone; while it is, Obs Lite is told of every
   key press (it looks only at that key), as Windows has no other way to watch a modifier key alone.
 - Neither the executable nor the installer has an Authenticode signature (they are signed with
   OpenPGP instead), so Windows SmartScreen may warn before running them the first time and the
@@ -275,20 +219,10 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
   keeps the settings in `%APPDATA%\obs-lite`.
 - A replay starts at a keyframe (one every 2 s), so it is up to 2 s longer than the maximum
   replay time.
-- Linux: the Flatpak bundle is not updated by `flatpak update`, and with no network access there
-  is no update notice; new versions are on the Releases page.
-- Linux: a folder outside *Videos* can only be chosen with *Browse*, which grants access to it.
-- Linux: tested on GNOME in a virtual machine without a GPU, where the window is drawn in
-  software (about 6 % of a CPU core while idle and silent, more while the meters move), and on
-  COSMIC with Intel VA-API. KDE Plasma, X11, AMD and recording with NVENC have not been tested.
-- COSMIC (Pop!_OS 24.04): its screen-sharing portal crashes now and then (a COSMIC bug).
-  Obs Lite shares the screen again by itself; a recording keeps going, with the picture frozen
-  for under a second. COSMIC has no global-shortcuts portal yet, so hotkeys do not work there (the
-  status bar says so at start-up).
 
 ## Verifying a release
 
-Each release zip, installer and Flatpak bundle has a detached signature (`.asc`) made with this
+Each release zip and installer has a detached signature (`.asc`) made with this
 OpenPGP key:
 
 ```
@@ -303,7 +237,7 @@ A7FC EDEA D7E6 C343 7312  284A 442D A687 E0FF 73EE
    gpg --fingerprint A7FCEDEAD7E6C3437312284A442DA687E0FF73EE
    ```
 
-2. Verify the signature of the zip (or, the same way, of the `.msi` or the `.flatpak`):
+2. Verify the signature of the zip (or, the same way, of the `.msi`):
 
    ```sh
    gpg --verify obs-lite-0.9.8-portable-windows-x64.zip.asc obs-lite-0.9.8-portable-windows-x64.zip
@@ -333,29 +267,6 @@ Requires Rust 1.95 or later and the MSVC Build Tools with the Windows SDK (used 
 cargo build --release
 .\target\release\obs-lite.exe
 ```
-
-On Linux, the Flatpak is built from the repository root with `flatpak-builder` and the Flathub
-remote (the build has no network, so the crates are vendored first):
-
-```sh
-cargo vendor --locked vendor > /dev/null
-flatpak-builder --user --install-deps-from=flathub --force-clean --install \
-  build-flatpak packaging/flatpak/io.github._25Dark25.ObsLite.yml
-```
-
-A build outside Flatpak needs the GStreamer development files, and a desktop entry named
-`io.github._25Dark25.ObsLite.desktop` in `~/.local/share/applications` for global hotkeys (the
-desktop identifies apps by it; `packaging/flatpak` has one). Ubuntu/Debian package names:
-
-```sh
-sudo apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev   # to build
-sudo apt install gstreamer1.0-pipewire gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-  gstreamer1.0-plugins-ugly gstreamer1.0-libav     # to record: VA-API, NVENC, x264, AAC, MP4
-cargo build --release
-```
-
-It uses the first H.264 encoder that is installed and encodes a test picture: VA-API (Intel/AMD),
-NVENC, x264, then OpenH264.
 
 `--selftest` records the primary display plus desktop audio through the same pipeline as the app:
 
@@ -397,17 +308,12 @@ WASAPI desktop + mic + app ─► mixer paced by the same clock (fills silence)
 - `src/media.rs`: recording clock, encoded packets, recording file and replay buffer.
 - `src/capture.rs`, `src/camera.rs`, `src/audio.rs`: sources, preview and picture helpers, webcam
   overlay, audio inputs, noise suppression and mixer.
-- `src/linux/`: the Linux side: ScreenCast portal (`portal.rs`), PipeWire capture
-  (`capture.rs`), GStreamer encoding and MP4 (`encoder.rs`), audio (`audio.rs`), webcam through
-  the Camera portal (`camera.rs`), hotkeys through the GlobalShortcuts portal (`hotkeys.rs`), system
-  calls (`sys.rs`).
 - `src/win/`: the Windows side: capture sessions (`capture.rs`), display duplication
   (`duplication.rs`), canvas, frame queue and encoder
   (`encoder.rs`), Media Foundation (`mf.rs`), WASAPI (`audio.rs`), webcam (`camera.rs`), hotkeys
   (`hotkeys.rs`) and system calls (`sys.rs`).
 - `src/hotkeys.rs`: hotkeys as text in the settings; registering them is platform code.
 - `src/config.rs`: settings and their defaults.
-- `packaging/flatpak/`: the Flatpak manifest, desktop entry and AppStream metadata.
 - `build.rs`: draws the icon and embeds it in the executable.
 
 ## Security

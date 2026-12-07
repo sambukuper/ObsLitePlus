@@ -73,7 +73,7 @@ impl ClockState {
 /// A jump of the clock at least this long is the computer having slept, and is left out: the
 /// encoder and the mixer read the clock every few milliseconds while it is awake. Windows' clock
 /// counts the time asleep, and making up for it filled the recording with hours of silence and
-/// allocated them at once; Linux's clock already stops.
+/// allocated them at once.
 const SLEEP_GAP: Duration = Duration::from_secs(5);
 
 impl Clock {
@@ -417,6 +417,7 @@ impl Ring {
     /// told (or none after the first) would have it keep everything: once it holds twice its
     /// length, a keyframe is asked for.
     fn push_video(&mut self, packet: Packet) -> bool {
+        let _p = crate::profiler::scope("mux/push_video");
         if self.video.is_empty() && !packet.key {
             return false;
         }
@@ -441,6 +442,7 @@ impl Ring {
     }
 
     fn push_audio(&mut self, packet: Packet) {
+        let _p = crate::profiler::scope("mux/push_audio");
         self.audio.push_back(packet);
         self.trim_audio();
     }

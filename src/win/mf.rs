@@ -181,6 +181,7 @@ impl Converter {
 
     /// Converts the canvas into output texture `slot`.
     pub fn convert(&self, slot: usize) -> Result<()> {
+        let _p = crate::profiler::scope("encoder/convert");
         self.processor.blit(&self.input, &self.outputs[slot].1)
     }
 
