@@ -24,21 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest]
         # Keep the first entry in sync with `rust-version` in Cargo.toml.
         toolchain: ["1.95", stable]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The base plugins (videoconvert, appsrc, videotestsrc…) are what obs-lite needs at run
-      # time; the tests build real pipelines with them. PipeWire also exercises the camera
-      # provider's disconnected-connection regression test, without needing a desktop.
-      - name: Install GStreamer
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-pipewire
       - name: Install Rust ${{ matrix.toolchain }}
         run: |
           rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component clippy
@@ -54,17 +46,26 @@ jobs:
 
   deny:
     name: cargo-deny
-    # The action runs in a Docker container, so it needs Linux; deny.toml
-    # restricts the dependency graph to the Windows target.
-    runs-on: ubuntu-latest
+    # cargo-deny runs as a Windows binary here (the action runs in a Docker
+    # container, so it needs Linux). deny.toml restricts the dependency graph
+    # to the Windows target.
+    runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
-        with:
-          arguments: --all-features --locked
+      - name: Install cargo-deny 0.22.3
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 20 --max-time 90 -o cargo-deny.tar.gz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-pc-windows-msvc.tar.gz
+          echo "244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c  cargo-deny.tar.gz" | sha256sum --check
+          tar xzf cargo-deny.tar.gz
+          echo "$RUNNER_TEMP/cargo-deny-0.22.3-x86_64-pc-windows-msvc" >> "$GITHUB_PATH"
+      - name: Check dependencies
+        # In cargo-deny 0.22 the cargo flags go before the subcommand.
+        run: cargo deny --all-features --locked check
 
   licenses:
     name: third-party licenses
@@ -89,9 +90,6 @@ jobs:
           echo "$RUNNER_TEMP/cargo-about-0.9.2-x86_64-pc-windows-msvc" >> "$GITHUB_PATH"
       - name: Generate THIRD-PARTY-LICENSES.html
         run: cargo about generate --locked --fail about.hbs -o THIRD-PARTY-LICENSES.html
-      # The Flatpak ships its own, for the Linux dependencies.
-      - name: Generate it for Linux
-        run: cargo about generate --locked --fail --target x86_64-unknown-linux-gnu about.hbs -o THIRD-PARTY-LICENSES-linux.html
 
   installer:
     name: installer
@@ -131,47 +129,13 @@ jobs:
         shell: pwsh
         run: installer/test.ps1 -Msi obs-lite.msi -UpgradeMsi obs-lite-newer.msi
 
-  flatpak:
-    name: flatpak
-    # Builds the Flatpak as release builds do, and validates its desktop entry and metainfo.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder desktop-file-utils appstream
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - name: Validate desktop entry and metainfo
-        run: |
-          desktop-file-validate packaging/flatpak/io.github._25Dark25.ObsLite.desktop
-          appstreamcli validate --no-net packaging/flatpak/io.github._25Dark25.ObsLite.metainfo.xml
-      # The Flatpak build has no network; it reads the crates from ./vendor.
-      - name: Vendor crates
-        run: cargo vendor --locked vendor > /dev/null
-      - name: Build
-        run: >-
-          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean
-          build-flatpak packaging/flatpak/io.github._25Dark25.ObsLite.yml
-      # What the Flatpak takes once installed, as Flatpak itself counts it, for the README's
-      # comparison with OBS Studio.
-      - name: Installed size
-        run: |
-          flatpak build-export repo build-flatpak
-          flatpak remote-add --user --no-gpg-verify local repo
-          flatpak install --user --noninteractive local io.github._25Dark25.ObsLite
-          flatpak info --user --show-size io.github._25Dark25.ObsLite
-
   # Single stable check for the branch ruleset: fails if any job above failed,
   # was cancelled or was skipped.
   all-tests:
     name: all-tests
     if: always()
-    needs: [test, deny, licenses, installer, flatpak]
-    runs-on: ubuntu-latest
+    needs: [test, deny, licenses, installer]
+    runs-on: windows-latest
     timeout-minutes: 5
     steps:
       - name: Check job results
