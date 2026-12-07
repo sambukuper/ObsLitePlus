@@ -1,4 +1,4 @@
-# Obs Lite
+# Obs Lite Plus
 
 Lightweight screen recorder for Windows, a small alternative to OBS Studio for recording:
 a single ~8 MB `.exe`, with no bundled browser. The interface
