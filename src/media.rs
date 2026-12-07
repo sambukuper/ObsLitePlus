@@ -73,7 +73,7 @@ impl ClockState {
 /// A jump of the clock at least this long is the computer having slept, and is left out: the
 /// encoder and the mixer read the clock every few milliseconds while it is awake. Windows' clock
 /// counts the time asleep, and making up for it filled the recording with hours of silence and
-/// allocated them at once; Linux's clock already stops.
+/// allocated them at once.
 const SLEEP_GAP: Duration = Duration::from_secs(5);
 
 impl Clock {

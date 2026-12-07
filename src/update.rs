@@ -5,7 +5,6 @@
 //! SHA-256 from GitHub and run once Obs Lite has closed.
 
 use std::path::Path;
-#[cfg(windows)]
 use std::path::PathBuf;
 
 const LATEST: &str = "https://api.github.com/repos/25Dark25/ObsLite/releases/latest";
@@ -16,12 +15,10 @@ const DOWNLOADS: &str = "https://github.com/25Dark25/ObsLite/releases/download/"
 pub struct Release {
     pub version: String,
     /// The release's installer, if it has one with a SHA-256.
-    #[cfg_attr(not(windows), allow(dead_code))]
     pub installer: Option<Installer>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))] // the Flatpak has no network access
 pub struct Installer {
     pub url: String,
     /// Lowercase hexadecimal.
@@ -61,13 +58,11 @@ fn is_installed(exe: &Path, local_app_data: &Path) -> bool {
 }
 
 /// Where a downloaded installer waits to be run. Removed at the next start.
-#[cfg(windows)]
 pub fn installer_path() -> PathBuf {
     std::env::temp_dir().join("obs-lite-update.msi")
 }
 
 /// Downloads `installer` to [`installer_path`] and checks it against its SHA-256.
-#[cfg(windows)]
 pub fn download(installer: &Installer) -> Result<PathBuf, String> {
     use crate::platform::sys;
     let bytes = sys::http_get_bytes(&installer.url)?;
@@ -80,17 +75,14 @@ pub fn download(installer: &Installer) -> Result<PathBuf, String> {
 }
 
 /// The installer to run once the window has closed, set by [`install_on_exit`].
-#[cfg(windows)]
 static PENDING: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-#[cfg(windows)]
 pub fn install_on_exit(msi: PathBuf) {
     *PENDING.lock().unwrap() = Some(msi);
 }
 
 /// Runs the installer set by [`install_on_exit`], if any, and Obs Lite again after it. Called
 /// last thing before exiting, so that nothing of this copy is in use any more.
-#[cfg(windows)]
 pub fn run_pending_install() {
     if let Some(msi) = PENDING.lock().unwrap().take()
         && let Ok(exe) = std::env::current_exe()
@@ -99,7 +91,6 @@ pub fn run_pending_install() {
     }
 }
 
-#[cfg(windows)]
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -181,8 +172,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    #[ignore = "network, run by hand: cargo test the_latest_installer -- --ignored"]
+        #[ignore = "network, run by hand: cargo test the_latest_installer -- --ignored"]
     fn the_latest_installer_is_downloaded_and_checked() {
         let release = parse(&crate::platform::sys::http_get(LATEST).unwrap()).unwrap();
         let mut installer = release.installer.expect("an installer with a SHA-256");

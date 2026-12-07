@@ -14,13 +14,7 @@ mod hotkeys;
 mod tray;
 mod update;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as platform;
-#[cfg(windows)]
 mod win;
-#[cfg(windows)]
 use win as platform;
 
 use std::path::PathBuf;
@@ -31,10 +25,7 @@ const ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64.rgba")
 fn main() -> eframe::Result {
     // A 1 ms timer resolution for the whole run (Windows only): the mixer, the producer and
     // the audio loops sleep 1-10 ms, which the default ~15.6 ms timer would quantise.
-    #[cfg(windows)]
     let _timer_resolution = platform::sys::TimerResolution::new();
-    #[cfg(target_os = "linux")]
-    platform::sys::register_app();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--selftest") {
         platform::sys::attach_console();
@@ -53,14 +44,9 @@ fn main() -> eframe::Result {
         .with_icon(icon)
         .with_inner_size([1180.0, 800.0])
         .with_min_inner_size([900.0, 620.0]);
-    // The desktop matches the window to the registered app by this id; GNOME only lets the
-    // focused app ask for permissions (camera access).
-    #[cfg(target_os = "linux")]
-    let viewport = viewport.with_app_id(platform::APP_ID);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     let result = eframe::run_native("obs-lite", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
     // After the window and everything in it are gone, the installer can replace this copy.
-    #[cfg(windows)]
     update::run_pending_install();
     result
 }

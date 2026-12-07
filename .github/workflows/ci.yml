@@ -46,9 +46,8 @@ jobs:
 
   deny:
     name: cargo-deny
-    # cargo-deny runs as a Windows binary here (the action runs in a Docker
-    # container, so it needs Linux). deny.toml restricts the dependency graph
-    # to the Windows target.
+    # cargo-deny runs as a Windows binary here. deny.toml restricts the
+    # dependency graph to the Windows target.
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

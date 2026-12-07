@@ -114,7 +114,7 @@ fn stream(kind: InputKind, device_id: Option<&str>, shared: &InputShared, follow
         } else if last_sound.elapsed() >= Duration::from_millis(50) {
             // Polled every 5 ms against 10 ms packets, half the polls find nothing: only a
             // longer wait is silence. Otherwise the meter dropped between packets and every
-            // packet woke the window, about 100 times a second (as on Linux, after 50 ms).
+            // packet woke the window, about 100 times a second.
             shared.silent();
         }
         if follows_default && checked.elapsed() >= Duration::from_secs(1) {

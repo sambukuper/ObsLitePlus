@@ -20,8 +20,7 @@ asset() {
 }
 msi=$(asset windows-x64.msi); MSI_MB=${msi% *} MSI_SHA=${msi#* }
 zip=$(asset portable-windows-x64.zip); ZIP_MB=${zip% *} ZIP_SHA=${zip#* }
-flatpak=$(asset linux-x86_64.flatpak); FLATPAK_MB=${flatpak% *} FLATPAK_SHA=${flatpak#* }
-export VERSION DATE MSI_MB MSI_SHA ZIP_MB ZIP_SHA FLATPAK_MB FLATPAK_SHA
+export VERSION DATE MSI_MB MSI_SHA ZIP_MB ZIP_SHA
 
 mkdir -p "$out"
 cp "$src/favicon.svg" "$src/apple-touch-icon.png" "$src/og.png" "$src/robots.txt" "$out/"

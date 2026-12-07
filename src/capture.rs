@@ -8,8 +8,6 @@ use crate::i18n::tr;
 pub use crate::platform::capture::{Session, list_audio_apps, list_sources};
 #[cfg(windows)]
 pub use crate::platform::capture::window_open;
-#[cfg(target_os = "linux")]
-pub use crate::platform::capture::forget_choice;
 
 /// Asks for one repaint, for a new picture to show. egui answers an immediate request with two
 /// repaints (to let layout settle), which a picture does not need; pictures arrive several times
@@ -41,15 +39,11 @@ pub(crate) fn preview_is_due(since: std::time::Duration, interval: std::time::Du
     since + std::time::Duration::from_secs_f64(0.5 / f64::from(fps.max(1))) >= interval
 }
 
-// Windows lists displays and windows itself; on Linux the portal picks them.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
+// Windows lists displays and windows itself.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SourceId {
     Monitor(isize),
     Window(isize),
-    /// Chosen by the user in the ScreenCast portal's dialog.
-    #[cfg(target_os = "linux")]
-    Portal,
 }
 
 #[derive(Clone, Debug)]

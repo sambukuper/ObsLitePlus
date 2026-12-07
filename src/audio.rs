@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn an_unexpected_clean_audio_exit_is_reported_for_retry() {
-        // A Linux appsink reaching EOS returns Ok, but this is a dead input, not silence.
+        // An input ending cleanly returns Ok, but this is a dead input, not silence.
         let mut input = Input::start_with(InputKind::Microphone, None, 1.0, None, |_| Ok(()));
         input.thread.take().unwrap().join().unwrap();
         assert!(input.shared.error().is_some(), "Settings and the next recording would never retry this input");

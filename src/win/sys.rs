@@ -172,7 +172,7 @@ pub fn display_path(path: &Path) -> PathBuf {
     path.to_owned()
 }
 
-/// Files are never kept only in memory here (that is the Linux sandbox's case).
+/// Files are never kept only in memory here.
 pub fn volatile(_path: &Path) -> bool {
     false
 }
