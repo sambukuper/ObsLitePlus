@@ -12,7 +12,7 @@ on:
         description: "Release tag, must already exist"
         required: true
         default: "v0.9.8"
-      run-id:
+      run_id:
         description: "Release build run id to take artifacts from"
         required: true
         default: "47895269654"
@@ -20,7 +20,7 @@ on:
         description: "Release title"
         required: true
         default: "ObsLitePlus 0.9.8"
-      checksums-artifact:
+      checksums_artifact:
         description: "Name of the artifact holding SHA256SUMS"
         required: true
         default: "obs-lite-plus-ccccad15e55eac2890c6695771892cc0b33f98f3"
@@ -39,13 +39,13 @@ jobs:
           name: windows
           path: dist
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ inputs.run-id }}
+          run-id: ${{ inputs.run_id }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ inputs.checksums-artifact }}
+          name: ${{ inputs.checksums_artifact }}
           path: dist-sums
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ inputs.run-id }}
+          run-id: ${{ inputs.run_id }}
       - name: Gather files
         shell: bash
         run: |
