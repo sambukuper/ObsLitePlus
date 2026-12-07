@@ -518,13 +518,16 @@ impl Sink {
             let mut encoder = shared.encoder.lock().unwrap();
             if encoder.is_none() {
                 drop(encoder);
-                let input = match crate::capture::recorded_area(rec.region, full)? {
+                let (area, is_region) = match crate::capture::recorded_area(rec.region, full)? {
                     Some(r) => {
                         self.region = Some((r.x, r.y));
-                        (r.width, r.height)
+                        ((r.width, r.height), true)
                     }
-                    None => (full.0 & !1, full.1 & !1),
+                    None => ((full.0 & !1, full.1 & !1), false),
                 };
+                // A region is pixel-exact, so the canvas is the region itself; a canvas
+                // resolution only applies to the whole source.
+                let input = if is_region { area } else { rec.canvas.canvas_size(area) };
                 let output = rec.resolution.apply(input);
                 let fps = self.flags.fps;
                 let created = Encoder::new(
@@ -536,6 +539,7 @@ impl Sink {
                         bitrate: rec.quality.bitrate(output.0, output.1, fps),
                         audio: rec.audio,
                         overlay: rec.overlay,
+                        transform: rec.transform,
                     },
                     shared.clock.clone(),
                     shared.encoder_ready.clone(),
