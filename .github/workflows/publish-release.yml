@@ -1,0 +1,80 @@
+name: Publish release
+
+# Run by hand on main once a Release build run has produced the artifacts
+# and the tag already exists. It downloads the portable zip, the MSI and
+# SHA256SUMS from that run and creates the GitHub release with them.
+# The cloud browser cannot unzip artifacts, so the release is assembled
+# here, inside Actions, instead of by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, must already exist"
+        required: true
+        default: "v0.9.8"
+      run-id:
+        description: "Release build run id to take artifacts from"
+        required: true
+        default: "47895269654"
+      title:
+        description: "Release title"
+        required: true
+        default: "ObsLitePlus 0.9.8"
+      checksums-artifact:
+        description: "Name of the artifact holding SHA256SUMS"
+        required: true
+        default: "obs-lite-plus-ccccad15e55eac2890c6695771892cc0b33f98f3"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows
+          path: dist
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.run-id }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.checksums-artifact }}
+          path: dist-sums
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.run-id }}
+      - name: Gather files
+        shell: bash
+        run: |
+          ls -la dist dist-sums
+          cp dist-sums/SHA256SUMS dist/SHA256SUMS
+          for f in dist/obs-lite-plus-*-portable-windows-x64.zip dist/obs-lite-plus-*-windows-x64.msi dist/SHA256SUMS; do
+            test -f "$f" || { echo "missing: $f"; exit 1; }
+          done
+      - name: Create release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: |
+            First ObsLitePlus release, based on upstream ObsLite 0.9.8.
+
+            **What is new**
+            - **OBS-style per-source Transform:** right-click a source for Fit to screen, Stretch to screen, Reset Transform, plus a Base (Canvas) Resolution setting in Settings > Video. A 1350x1080 screen now stretches to 1920x1080.
+            - **In-app profiler:** per-span timings, CPU, GPU and memory counters, dropped-frame reasons (ported from upstream PR #161).
+            - **Phase 1 quick wins:** 1 ms timer resolution, fewer GPU flushes, settings saved only when changed, one encoder lock per frame.
+            - **Windows-only:** Linux support removed.
+            - **Renamed to ObsLitePlus:** binary obs-lite-plus.exe, installer and folders under ObsLitePlus, updater checks ObsLitePlus releases. Installs side by side with upstream ObsLite.
+
+            **Verification**
+            - SHA-256 hashes are in SHA256SUMS; each file also carries a GitHub build attestation.
+        run: |
+          gh release create "${{ inputs.tag }}" \
+            --target main \
+            --title "${{ inputs.title }}" \
+            --notes "$NOTES" \
+            dist/obs-lite-plus-*-portable-windows-x64.zip \
+            dist/obs-lite-plus-*-windows-x64.msi \
+            dist/SHA256SUMS
