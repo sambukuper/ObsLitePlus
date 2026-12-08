@@ -40,7 +40,7 @@ ObsLitePlus does one thing, record, and leaves out what it would need a much lar
 | Formats | H.264 + AAC in MP4 | H.264, HEVC, AV1… in MP4, MKV, MOV… |
 | Interface languages | 11 | many |
 
-> **Status: early (0.9.8).** ObsLitePlus has been tested on Windows on a single machine
+> **Status: early (0.9.9).** ObsLitePlus has been tested on Windows on a single machine
 > (Windows 11, laptop with Intel and NVIDIA GPUs); see
 > [docs/TESTING.md](docs/TESTING.md) for what was and was not verified. It has
 > not had any security audit or independent code review. Most of the code was written with an AI
@@ -137,8 +137,8 @@ Same layout as OBS Studio and its dark *Yami* palette, with OBS's wording
 - **Microphone noise suppression** with RNNoise, like OBS's filter.
 - **Configurable global hotkeys** for start/stop, pause/resume, the replay buffer, saving a replay,
   screenshot, muting Mic/Aux and push-to-talk (Mic/Aux heard only while the hotkey is held; on
-  Windows it can be Right Alt or Right Ctrl alone), from any application. Defaults: `Ctrl+Alt+R`
-  and `Ctrl+Alt+P`.
+  Windows it can be Ctrl, Alt, Shift or Caps Lock alone), from any application, each with an
+  optional second combination. Defaults: `Ctrl+Alt+R` and `Ctrl+Alt+P`.
 - **Hidden from capture**: like OBS's option, the ObsLitePlus window never appears in recordings or
   in its own preview.
 - **System tray icon**, with an option to minimize to the tray.
@@ -180,7 +180,9 @@ so not *Program Files*.
 With *Show notifications* on (*Settings › General*), a notification says when a recording, a replay
 or a screenshot has been saved. On Windows the app then registers its name for notifications in
 `HKCU\Software\Classes\AppUserModelId\io.github.sambukuper.ObsLitePlus`; uninstalling removes it, and
-with the portable version it can be deleted by hand.
+with the portable version it can be deleted by hand. On Windows, a hotkey that starts or stops the
+recording or the replay buffer also shows a small notice at the top of the screen for two seconds,
+kept out of every capture (a notification there would end up in a recording of the screen).
 
 Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and screenshots likewise
 (`Screenshot 2026-10-16 13-45-02.png`, or `Captura …` in Spanish).
@@ -209,9 +211,12 @@ Recordings are named after their start time (`2026-10-16 13-45-02.mp4`) and scre
   the application captured on its own, so that application is heard twice. The application is
   chosen among applications with a window and found again by executable name; if it starts after
   ObsLitePlus, its audio is picked up when the recording starts.
-- Hotkeys need Ctrl or Alt (F-keys excepted), and are off while Settings is open.
-  Push-to-talk can also be Right Alt or Right Ctrl alone; while it is, ObsLitePlus is told of every
-  key press (it looks only at that key), as Windows has no other way to watch a modifier key alone.
+- Hotkeys need Ctrl or Alt (F-keys excepted), and are off while Settings is open. On Windows,
+  push-to-talk can also be Ctrl, Alt, Shift or Caps Lock alone; while it is, ObsLitePlus is told of
+  every key press (it looks only at that key), as Windows has no other way to watch a key alone.
+  The key still does what it does in Windows: Caps Lock turns capitals on and off, Alt let go by
+  itself selects the menu of the program in front, and Shift can bring up Sticky Keys or Filter
+  Keys. On Left Ctrl, push-to-talk turns on about 40 ms late: ObsLitePlus waits to tell it from AltGr.
 - Neither the executable nor the installer has an Authenticode signature, so Windows SmartScreen
   may warn before running them the first time and the installer shows an unknown publisher.
 - The installer is per user: each Windows account that wants ObsLitePlus installs it. Uninstalling
@@ -230,8 +235,8 @@ gh attestation verify obs-lite-plus-<version>-portable-windows-x64.zip -R sambuk
 ```
 
 You can also compare a file's SHA-256 with the one in the release notes:
-`sha256sum obs-lite-plus-0.9.8-portable-windows-x64.zip`, or on Windows
-`Get-FileHash obs-lite-plus-0.9.8-portable-windows-x64.zip -Algorithm SHA256`.
+`sha256sum obs-lite-plus-0.9.9-portable-windows-x64.zip`, or on Windows
+`Get-FileHash obs-lite-plus-0.9.9-portable-windows-x64.zip -Algorithm SHA256`.
 
 ## Development
 

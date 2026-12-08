@@ -21,7 +21,7 @@ use crate::audio::{self, Device, Input, InputKind, METER_FLOOR, Mixer};
 use crate::camera::{self, Camera, CameraConfig, CameraDevice, CameraFrame, PixelRect, Place};
 use crate::capture::{self, RecordConfig, Session, SessionOptions, Source, SourceId};
 use crate::platform::encoder::{Encoder, PendingFile};
-use crate::config::{Config, Hotkeys, MAX_VOLUME, Quality, Region, Resolution, Transform};
+use crate::config::{Config, HOTKEY_ACTIONS, Hotkeys, MAX_VOLUME, Quality, Region, Resolution, SECONDS_MOVE_UP, Transform, WindowPlace};
 use crate::hotkeys::{self, Binding, GlobalHotkeys};
 use crate::i18n::{self, Language, tr};
 use crate::tray::{Tray, TrayCommand, TrayState};
@@ -35,6 +35,8 @@ const GREY3: Color32 = Color32::from_rgb(0x46, 0x4B, 0x59);
 const GREY4: Color32 = Color32::from_rgb(0x3C, 0x40, 0x4D);
 const GREY6: Color32 = Color32::from_rgb(0x27, 0x2A, 0x33);
 const GREY7: Color32 = Color32::from_rgb(0x1D, 0x1F, 0x26);
+/// The docks' body: lighter than the window around them, which has no lines between its parts.
+const DOCK: Color32 = Color32::from_rgb(0x2B, 0x2E, 0x38);
 const GREY8: Color32 = Color32::from_rgb(0x13, 0x14, 0x1A);
 const PRIMARY: Color32 = Color32::from_rgb(0x28, 0x4C, 0xB8);
 const PRIMARY_LIGHT: Color32 = Color32::from_rgb(0x47, 0x6B, 0xD7);
@@ -58,21 +60,69 @@ enum Action {
     SaveReplay,
     Screenshot,
     ToggleMicMute,
-    /// The push-to-talk hotkey went down (`true`) or up.
-    Talk(bool),
+    /// A push-to-talk hotkey (the first or second combination) went down (`true`) or up.
+    Talk(usize, bool),
 }
 
-/// Whether push-to-talk is set and its hotkey registered: one that could not be would keep
-/// Mic/Aux silent for good.
-fn push_to_talk_registered(text: Option<&str>, failed: &[String]) -> bool {
-    text.is_some_and(|text| !failed.iter().any(|f| f == text))
+/// What each action with hotkeys is, in the order of `Hotkeys::slots`: its name, what it does,
+/// and the ids of its first and second combination (the Linux desktop keeps shortcuts by id).
+fn hotkey_actions() -> [(&'static str, Action, [&'static str; 2]); HOTKEY_ACTIONS] {
+    [
+        (tr!("Iniciar / Detener Grabación", "Start / Stop Recording"), Action::ToggleRecording, ["record", "record-2"]),
+        (tr!("Pausar / Reanudar Grabación", "Pause / Resume Recording"), Action::TogglePause, ["pause", "pause-2"]),
+        (tr!("Iniciar / Detener búfer de repetición", "Start / Stop Replay Buffer"), Action::ToggleReplay, ["replay", "replay-2"]),
+        (tr!("Guardar repetición", "Save Replay"), Action::SaveReplay, ["save-replay", "save-replay-2"]),
+        (tr!("Hacer captura de pantalla", "Take Screenshot"), Action::Screenshot, ["screenshot", "screenshot-2"]),
+        (tr!("Silenciar / Activar Mic/Aux", "Mute / Unmute Mic/Aux"), Action::ToggleMicMute, ["mute-mic", "mute-mic-2"]),
+        (tr!("Pulsar para hablar Mic/Aux", "Push-to-Talk Mic/Aux"), Action::Talk(0, false), [hotkeys::PUSH_TO_TALK, hotkeys::PUSH_TO_TALK_2]),
+    ]
+}
+
+/// The hotkeys to register, and what each does. A combination given twice (by hand in
+/// settings.json) is registered once: the second registration would fail.
+fn hotkey_bindings(hotkeys: &Hotkeys) -> (Vec<Binding>, Vec<Action>) {
+    let mut bindings: Vec<Binding> = Vec::new();
+    let mut actions = Vec::new();
+    for ((_name, action, ids), texts) in hotkey_actions().into_iter().zip(hotkeys.slots()) {
+        for (n, text) in texts.into_iter().enumerate() {
+            let Some(text) = text.clone() else { continue };
+            if bindings.iter().any(|b| b.text == text) {
+                continue;
+            }
+            bindings.push(Binding { id: ids[n], text });
+            actions.push(match action {
+                Action::Talk(_, down) => Action::Talk(n, down),
+                action => action,
+            });
+        }
+    }
+    (bindings, actions)
+}
+
+/// The indexes of the push-to-talk hotkeys that were registered. With none, push-to-talk stays off:
+/// it would keep Mic/Aux silent for good.
+fn registered_talks(bindings: &[Binding], actions: &[Action], failed: &[String]) -> Vec<usize> {
+    let talks = bindings.iter().zip(actions).enumerate();
+    talks.filter(|(_, (binding, action))| matches!(action, Action::Talk(..)) && !failed.contains(&binding.text)).map(|(i, _)| i).collect()
+}
+
+/// The notice for a hotkey that started or stopped the recording or the replay buffer, from
+/// whether each ran before and after it: its text, and whether something started.
+fn hotkey_notice(before: (bool, bool), after: (bool, bool)) -> Option<(&'static str, bool)> {
+    match (before, after) {
+        ((false, _), (true, _)) => Some((tr!("Grabación iniciada", "Recording started"), true)),
+        ((true, _), (false, _)) => Some((tr!("Grabación detenida", "Recording stopped"), false)),
+        ((_, false), (_, true)) => Some((tr!("Búfer de repetición iniciado", "Replay buffer started"), true)),
+        ((_, true), (_, false)) => Some((tr!("Búfer de repetición detenido", "Replay buffer stopped"), false)),
+        _ => None,
+    }
 }
 
 /// What a bound hotkey asks for when it goes down or up: push-to-talk acts on both, the others
 /// only when pressed.
 fn hotkey_action(bound: Action, down: bool) -> Option<Action> {
     match bound {
-        Action::Talk(_) => Some(Action::Talk(down)),
+        Action::Talk(n, _) => Some(Action::Talk(n, down)),
         action => down.then_some(action),
     }
 }
@@ -109,7 +159,7 @@ struct Status {
     error: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum SettingsPage {
     General,
     Output,
@@ -179,6 +229,8 @@ pub struct App {
     /// while this is clear, and clears it once the changed settings are saved.
     settings_dirty: bool,
     settings_checked: Instant,
+    /// The error OK in Settings showed when the file could not be written, until a retry saves it.
+    settings_error: Option<String>,
     /// The camera stopping by itself has been dealt with (see `camera_ended`).
     camera_ended_shown: bool,
     meters: [f32; 3],
@@ -214,10 +266,14 @@ pub struct App {
     bound_actions: Arc<Mutex<Vec<Action>>>,
     /// A push-to-talk hotkey is registered: Mic/Aux is heard only while it is held.
     push_to_talk: bool,
-    /// The push-to-talk hotkey is held.
-    talking: bool,
+    /// Each push-to-talk hotkey (first and second combination) is held.
+    talking: [bool; 2],
+    /// The indexes, among the bound hotkeys, of the push-to-talk ones that were registered.
+    talk_bindings: Vec<usize>,
     /// The main window, for excluding it from capture.
     native_window: Option<isize>,
+    /// Where the window is, kept as it moves and saved when Obs Lite closes.
+    window_place: Option<WindowPlace>,
     tray: Option<Tray>,
     tray_commands: Arc<Mutex<Vec<TrayCommand>>>,
     /// Minimized to the tray.
@@ -235,12 +291,11 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, config: Config) -> Self {
         // In the background: otherwise the first recording would start more than a second late.
         #[cfg(windows)]
         crate::platform::encoder::list_hardware_encoders_early();
         apply_theme(&cc.egui_ctx);
-        let config = Config::load();
         let font_warning = apply_language(&cc.egui_ctx, config.language, crate::platform::sys::cjk_font);
         let actions = Arc::new(Mutex::new(Vec::new()));
         let bound_actions: Arc<Mutex<Vec<Action>>> = Arc::default();
@@ -270,6 +325,7 @@ impl App {
             saved_settings: serde_json::to_string(&config).unwrap_or_default(),
             settings_dirty: false,
             settings_checked: Instant::now(),
+            settings_error: None,
             camera_ended_shown: false,
             config,
             sources: Vec::new(),
@@ -301,8 +357,10 @@ impl App {
             hotkeys_bound: false,
             bound_actions,
             push_to_talk: false,
-            talking: false,
+            talking: [false; 2],
+            talk_bindings: Vec::new(),
             native_window: crate::platform::sys::window_handle(cc),
+            window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
             hidden: false,
@@ -313,6 +371,13 @@ impl App {
             jobs: Vec::new(),
             named: HashSet::new(),
         };
+        // Still hidden: shown where it was, not first where the system puts a new window.
+        #[cfg(windows)]
+        if let (Some(window), Some(place)) = (app.native_window, app.config.window)
+            && let Some(position) = place.position
+        {
+            crate::platform::sys::move_window(window, position, place.maximized);
+        }
         // An installer downloaded by the last update has been run by now.
         #[cfg(windows)]
         let _ = std::fs::remove_file(update::installer_path());
@@ -631,8 +696,8 @@ impl App {
                 self.settings_dirty = true;
                 self.apply_mic_gain();
             }
-            Action::Talk(down) => {
-                self.talking = down;
+            Action::Talk(n, down) => {
+                self.talking[n] = down;
                 self.apply_mic_gain();
             }
         }
@@ -640,7 +705,7 @@ impl App {
 
     /// Mic/Aux is silent while push-to-talk is set up and its hotkey is not held.
     fn mic_waiting_to_talk(&self) -> bool {
-        self.push_to_talk && !self.talking
+        self.push_to_talk && !self.talking.contains(&true)
     }
 
     fn mic_gain(&self) -> f32 {
@@ -885,6 +950,31 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
+    /// Keeps where the window is and how big, for `on_exit` to save. Minimized or full screen it
+    /// is not where it should open again; maximized, its size and place are the ones from before.
+    fn track_window_place(&mut self, ctx: &egui::Context) {
+        let zoom = ctx.zoom_factor();
+        // The size from the area egui draws in, known everywhere: the window's own rectangles
+        // need its position, which Wayland does not tell.
+        let (minimized, maximized, fullscreen, outer, size, scale) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.minimized, v.maximized, v.fullscreen, v.outer_rect, i.viewport_rect().size(), v.native_pixels_per_point)
+        });
+        if minimized == Some(true) || fullscreen == Some(true) {
+            return;
+        }
+        let maximized = maximized == Some(true);
+        let mut place = self.window_place.or(self.config.window).unwrap_or(WindowPlace { position: None, size: [1180.0, 800.0], maximized });
+        place.maximized = maximized;
+        if !maximized && size.x > 0.0 && size.y > 0.0 {
+            place.size = [size.x * zoom, size.y * zoom];
+            // egui's points are the desktop's pixels divided by the screen's scale and the zoom.
+            let pixels = outer.zip(scale).map(|(outer, scale)| outer.min * scale * zoom);
+            place.position = if cfg!(windows) { pixels.map(|p| [p.x.round() as i32, p.y.round() as i32]) } else { None };
+        }
+        self.window_place = Some(place);
+    }
+
     fn set_taskbar_button(&self, visible: bool) {
         if let Some(window) = self.native_window {
             crate::platform::sys::set_taskbar_button(window, visible);
@@ -893,8 +983,8 @@ impl App {
 
     /// Saves the newest frame of the current source as a PNG in the recordings folder.
     /// File › Export Settings: a copy of the settings in use wherever the user chooses.
-    fn export_settings(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_file_name("settings.json").add_filter("JSON", &["json"]);
+    fn export_settings(&mut self, frame: &eframe::Frame) {
+        let mut dialog = file_dialog(frame).set_file_name("settings.json").add_filter("JSON", &["json"]);
         if let Some(folder) = crate::config::export_folder() {
             dialog = dialog.set_directory(folder);
         }
@@ -975,7 +1065,14 @@ impl App {
         let _p = crate::profiler::scope("ui/poll");
         let actions: Vec<Action> = self.actions.lock().unwrap().drain(..).collect();
         for action in actions {
+            let before = (self.is_recording(), self.is_replaying());
             self.handle(ctx, action);
+            // Said for hotkeys, which work while the window is out of sight.
+            if self.config.notifications
+                && let Some((text, on)) = hotkey_notice(before, (self.is_recording(), self.is_replaying()))
+            {
+                crate::platform::sys::flash(text, on);
+            }
         }
         if let Some(e) = self.hotkeys.as_ref().and_then(GlobalHotkeys::take_error) {
             // The desktop took none of them: push-to-talk would keep Mic/Aux silent for good.
@@ -983,9 +1080,9 @@ impl App {
             self.set_status(tr!("Atajos globales no disponibles: {}", "Global hotkeys unavailable: {}", e), None, true);
         }
         let unassigned = self.hotkeys.as_ref().map(GlobalHotkeys::take_unassigned).unwrap_or_default();
-        let talk = self.bound_actions.lock().unwrap().iter().position(|action| matches!(action, Action::Talk(_)));
-        if self.push_to_talk && talk.is_some_and(|talk| unassigned.contains(&talk)) {
-            // The desktop gave it no key: nothing could ever let Mic/Aux through.
+        let talks = &self.talk_bindings;
+        if self.push_to_talk && !talks.is_empty() && talks.iter().all(|talk| unassigned.contains(talk)) {
+            // The desktop gave them no key: nothing could ever let Mic/Aux through.
             self.set_push_to_talk(false);
             self.set_status(tr!("Pulsar para hablar no tiene tecla en el escritorio: Mic/Aux se oye siempre", "Push-to-Talk has no key on the desktop: Mic/Aux is always heard"), None, true);
         }
@@ -1057,6 +1154,7 @@ impl App {
                 TrayCommand::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             }
         }
+        self.track_window_place(ctx);
         // Minimize to tray: the window stays minimized (a hidden window would stop eframe from
         // handling hotkeys and tray clicks) and only loses its taskbar button.
         let minimized = ctx.input(|i| i.viewport().minimized);
@@ -1227,6 +1325,7 @@ impl App {
         c.fps = new.fps;
         c.preview_fps = new.preview_fps;
         c.hotkeys = new.hotkeys;
+        c.hotkeys.move_seconds_up();
         let c = &self.config;
         // Also when a chosen device was plugged in or out since its input started.
         let on_other = |input: &Option<Input>, wanted: Option<&str>| input.as_ref().is_some_and(|i| i.device.as_deref() != wanted);
@@ -1263,11 +1362,23 @@ impl App {
     /// Saves the settings now, refreshing what counts as saved; a failed write is marked
     /// dirty instead, so the once-a-second save retries it.
     fn save_settings(&mut self) {
-        if self.config.save() {
-            self.saved_settings = serde_json::to_string(&self.config).unwrap_or_default();
-            self.settings_dirty = false;
-        } else {
-            self.settings_dirty = true;
+        match self.config.save() {
+            Ok(()) => {
+                self.saved_settings = serde_json::to_string(&self.config).unwrap_or_default();
+                self.settings_dirty = false;
+                // The error is no longer true; another message shown since stays.
+                if let Some(text) = self.settings_error.take()
+                    && self.status.as_ref().is_some_and(|status| status.text == text)
+                {
+                    self.status = None;
+                }
+            }
+            Err(e) => {
+                let text = tr!("No se pudieron guardar los ajustes: {}", "Could not save the settings: {}", e);
+                self.settings_error = Some(text.clone());
+                self.set_status(text, None, true);
+                self.settings_dirty = true;
+            }
         }
     }
 
@@ -1287,9 +1398,15 @@ impl App {
             self.settings_dirty = false;
             return;
         }
-        if self.config.save() {
+        if self.config.save().is_ok() {
             self.saved_settings = now;
             self.settings_dirty = false;
+            // The error is no longer true; another message shown since stays.
+            if let Some(text) = self.settings_error.take()
+                && self.status.as_ref().is_some_and(|status| status.text == text)
+            {
+                self.status = None;
+            }
         }
         // A failed write stays dirty, so the next second tries again.
     }
@@ -1298,25 +1415,12 @@ impl App {
     fn bind_hotkeys(&mut self) {
         self.hotkeys_bound = true;
         let Some(hotkeys) = &mut self.hotkeys else { return };
-        let Hotkeys { record, pause, screenshot, mute_mic, push_to_talk, replay, save_replay } = &self.config.hotkeys;
-        let wanted = [
-            (record, Action::ToggleRecording, "record"),
-            (pause, Action::TogglePause, "pause"),
-            (screenshot, Action::Screenshot, "screenshot"),
-            (mute_mic, Action::ToggleMicMute, "mute-mic"),
-            (push_to_talk, Action::Talk(false), hotkeys::PUSH_TO_TALK),
-            (replay, Action::ToggleReplay, "replay"),
-            (save_replay, Action::SaveReplay, "save-replay"),
-        ];
-        let (bindings, actions): (Vec<Binding>, Vec<Action>) = wanted
-            .into_iter()
-            .filter_map(|(text, action, id)| {
-                Some((Binding { id, text: text.clone()? }, action))
-            })
-            .unzip();
-        *self.bound_actions.lock().unwrap() = actions;
+        let (bindings, actions) = hotkey_bindings(&self.config.hotkeys);
+        // Before they are registered: a press of a new one must not be read as the old list's.
+        *self.bound_actions.lock().unwrap() = actions.clone();
         let failed = hotkeys.bind(&bindings);
-        self.set_push_to_talk(push_to_talk_registered(self.config.hotkeys.push_to_talk.as_deref(), &failed));
+        self.talk_bindings = registered_talks(&bindings, &actions, &failed);
+        self.set_push_to_talk(!self.talk_bindings.is_empty());
         if !failed.is_empty() {
             let list = failed.join(", ");
             self.set_status(tr!("Atajos no disponibles (¿los usa otra aplicación?): {}", "Hotkeys unavailable (used by another application?): {}", list), None, true);
@@ -1335,7 +1439,7 @@ impl App {
     /// after the hotkeys changed is never told.
     fn set_push_to_talk(&mut self, on: bool) {
         self.push_to_talk = on;
-        self.talking = false;
+        self.talking = [false; 2];
         self.apply_mic_gain();
     }
 
@@ -1361,7 +1465,7 @@ impl App {
 
     // ------------------------------------------------------------------ main window
 
-    fn menu_bar(&mut self, ui: &mut egui::Ui) {
+    fn menu_bar(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(tr!("Archivo", "File"), |ui| {
                 if ui.button(tr!("Hacer captura de pantalla", "Take Screenshot")).clicked() {
@@ -1378,7 +1482,7 @@ impl App {
                 }
                 if ui.button(tr!("Exportar ajustes…", "Export Settings…")).clicked() {
                     ui.close();
-                    self.export_settings();
+                    self.export_settings(frame);
                 }
                 if ui.button("Profiler").clicked() {
                     self.profiler.open = !self.profiler.open;
@@ -1423,24 +1527,15 @@ impl App {
         let painter = ui.painter_at(rect);
         // Stretch to screen shows the source filling the canvas, as the recording will; a
         // region is pixel-exact and keeps the source shape.
-        let stretched = self.config.transform == Transform::Stretch && self.config.region.is_none();
-        let aspect = if stretched {
-            source.map_or(16.0 / 9.0, |s| {
-                let canvas = self.config.transform.canvas_size(self.config.canvas_resolution, s);
-                canvas.0 as f32 / canvas.1 as f32
-            })
+        let drawn = if self.config.transform == Transform::Stretch && self.config.region.is_none() {
+            source.map(|s| self.config.transform.canvas_size(self.config.canvas_resolution, s))
         } else {
-            self.texture.as_ref().map_or(16.0 / 9.0, |t| t.resolution_vec2().x / t.resolution_vec2().y)
+            source
         };
-        let size = if rect.width() / rect.height() > aspect {
-            vec2(rect.height() * aspect, rect.height())
-        } else {
-            vec2(rect.width(), rect.width() / aspect)
-        };
-        let canvas = Rect::from_center_size(rect.center(), size);
+        let picture = self.texture.as_ref().map(|t| t.resolution());
+        let (canvas, pixels) = preview_canvas(rect, ui.ctx().pixels_per_point(), drawn, picture);
         // Ask for a preview as sharp as it is drawn on screen (but never larger than the source).
         if let Some(session) = self.active_session().or(self.preview.as_ref()) {
-            let pixels = (canvas.width() * ui.ctx().pixels_per_point()).round() as usize;
             session.shared.preview_width.store(pixels, Ordering::Relaxed);
         }
         painter.rect_filled(canvas, 0.0, Color32::BLACK);
@@ -1848,19 +1943,19 @@ impl App {
             ui.spacing_mut().item_spacing.x = 4.0;
             match &self.rec {
                 RecState::Idle | RecState::Active { recording: None, .. } => {
-                    if ui.add_sized([full, height], Button::new(tr!("Iniciar Grabación", "Start Recording"))).on_hover_text(hotkey_hint(&self.config.hotkeys.record)).clicked() {
+                    if ui.add_sized([full, height], Button::new(tr!("Iniciar Grabación", "Start Recording"))).on_hover_text(hotkey_hint(&self.config.hotkeys.record, &self.config.hotkeys.second.record)).clicked() {
                         self.handle(&ctx, Action::ToggleRecording);
                     }
                 }
                 RecState::Active { .. } => {
                     let stop = Button::new(RichText::new(tr!("Detener Grabación", "Stop Recording")).color(Color32::WHITE)).fill(PRIMARY);
-                    if ui.add_sized([full - height - 4.0, height], stop).on_hover_text(hotkey_hint(&self.config.hotkeys.record)).clicked() {
+                    if ui.add_sized([full - height - 4.0, height], stop).on_hover_text(hotkey_hint(&self.config.hotkeys.record, &self.config.hotkeys.second.record)).clicked() {
                         self.handle(&ctx, Action::ToggleRecording);
                     }
                     let paused = self.is_paused();
                     let tip = if paused { tr!("Reanudar Grabación", "Resume Recording") } else { tr!("Pausar Grabación", "Pause Recording") };
                     if icon_button(ui, if paused { Icon::Play } else { Icon::Pause }, height, self.is_live(), paused)
-                        .on_hover_text(format!("{tip} {}", hotkey_hint(&self.config.hotkeys.pause)))
+                        .on_hover_text(format!("{tip} {}", hotkey_hint(&self.config.hotkeys.pause, &self.config.hotkeys.second.pause)))
                         .clicked()
                     {
                         self.handle(&ctx, Action::TogglePause);
@@ -1874,14 +1969,14 @@ impl App {
         ui.add_space(2.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let hint = hotkey_hint(&self.config.hotkeys.replay);
+            let hint = hotkey_hint(&self.config.hotkeys.replay, &self.config.hotkeys.second.replay);
             let saving = matches!(self.rec, RecState::Saving(_));
             if self.is_replaying() {
                 let stop = Button::new(RichText::new(tr!("Detener búfer de repetición", "Stop Replay Buffer")).color(Color32::WHITE)).fill(PRIMARY);
                 if ui.add_sized([full - height - 4.0, height], stop).on_hover_text(hint).clicked() {
                     self.handle(&ctx, Action::ToggleReplay);
                 }
-                let tip = format!("{} {}", tr!("Guardar repetición", "Save Replay"), hotkey_hint(&self.config.hotkeys.save_replay));
+                let tip = format!("{} {}", tr!("Guardar repetición", "Save Replay"), hotkey_hint(&self.config.hotkeys.save_replay, &self.config.hotkeys.second.save_replay));
                 if icon_button(ui, Icon::Save, height, true, false).on_hover_text(tip).clicked() {
                     self.handle(&ctx, Action::SaveReplay);
                 }
@@ -1974,7 +2069,7 @@ impl App {
 
     // ------------------------------------------------------------------ settings dialog
 
-    fn settings_dialog(&mut self, ctx: &egui::Context) {
+    fn settings_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         if self.settings.is_none() {
             return;
         }
@@ -2022,7 +2117,7 @@ impl App {
                             ui.add_space(6.0);
                         }
                         ui.add_enabled_ui(!recording, |ui| {
-                            settings_page(ui, dialog, &self.system_devices, &self.mic_devices);
+                            settings_page(ui, dialog, &self.system_devices, &self.mic_devices, frame);
                         });
                     });
                 });
@@ -2155,7 +2250,13 @@ fn open_url(url: &str) {
     crate::platform::sys::open_url(url);
 }
 
-fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Device], mic: &[Device]) {
+fn file_dialog(frame: &eframe::Frame) -> rfd::FileDialog {
+    let dialog = rfd::FileDialog::new();
+    // Windows keeps an owned modal dialog above its owner and disables input to the owner.
+    if cfg!(windows) { dialog.set_parent(frame) } else { dialog }
+}
+
+fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Device], mic: &[Device], frame: &eframe::Frame) {
     let SettingsDialog { draft: c, page, capturing } = dialog;
     let grid = |id: &str| egui::Grid::new(id).num_columns(2).spacing([16.0, 10.0]);
     match page {
@@ -2199,12 +2300,14 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
                     // A folder granted through the folder picker shows
                     // where it really is, which cannot be typed back in: only Browse changes it.
                     let editable = shown == c.output_dir;
-                    let field = egui::TextEdit::singleline(&mut path).desired_width(290.0).interactive(editable);
+                    let browse = tr!("Examinar", "Browse");
+                    let width = fit(ui, 290.0, button_width(ui, browse));
+                    let field = egui::TextEdit::singleline(&mut path).desired_width(width).interactive(editable);
                     if ui.add(field).changed() {
                         c.output_dir = PathBuf::from(path);
                     }
-                    if ui.button(tr!("Examinar", "Browse")).clicked()
-                        && let Some(dir) = rfd::FileDialog::new().set_directory(&c.output_dir).pick_folder()
+                    if ui.button(browse).clicked()
+                        && let Some(dir) = file_dialog(frame).set_directory(&c.output_dir).pick_folder()
                     {
                         c.output_dir = dir;
                     }
@@ -2261,30 +2364,44 @@ fn settings_page(ui: &mut egui::Ui, dialog: &mut SettingsDialog, system: &[Devic
         }
         SettingsPage::Hotkeys => {
             group_title(ui, tr!("Atajos globales", "Global Hotkeys"));
-            let Hotkeys { record, pause, screenshot, mute_mic, push_to_talk, replay, save_replay } = &mut c.hotkeys;
-            // Only push-to-talk can be a modifier key alone: held, it types nothing; a toggle
-            // on Right Alt would fire on every AltGr character.
-            let rows = [
-                (tr!("Iniciar / Detener Grabación", "Start / Stop Recording"), record, false),
-                (tr!("Pausar / Reanudar Grabación", "Pause / Resume Recording"), pause, false),
-                (tr!("Iniciar / Detener búfer de repetición", "Start / Stop Replay Buffer"), replay, false),
-                (tr!("Guardar repetición", "Save Replay"), save_replay, false),
-                (tr!("Hacer captura de pantalla", "Take Screenshot"), screenshot, false),
-                (tr!("Silenciar / Activar Mic/Aux", "Mute / Unmute Mic/Aux"), mute_mic, false),
-                (tr!("Pulsar para hablar Mic/Aux", "Push-to-Talk Mic/Aux"), push_to_talk, true),
-            ];
+            let mut slots = c.hotkeys.slots_mut();
+            // A second combination moves up when the first is cleared, or taken by another action.
+            for (i, [first, second]) in slots.iter_mut().enumerate() {
+                if SECONDS_MOVE_UP && first.is_none() && second.is_some() && !matches!(*capturing, Some(row) if row % HOTKEY_ACTIONS == i) {
+                    **first = second.take();
+                }
+            }
             grid("hotkeys").show(ui, |ui| {
-                let mut slots = Vec::new();
+                let (mut firsts, mut seconds) = (Vec::new(), Vec::new());
                 let mut set = None;
-                for (i, (label, slot, alone)) in rows.into_iter().enumerate() {
-                    ui.label(label);
-                    if hotkey_field(ui, i, slot, capturing, alone) {
+                // Rows 0 to 6 are the first combinations, 7 to 13 the second ones.
+                for (i, ((name, action, _), [first, second])) in hotkey_actions().into_iter().zip(slots).enumerate() {
+                    // Only push-to-talk can be a key alone: held, it types nothing; a toggle on
+                    // Ctrl or Alt would fire with every combination that uses it.
+                    let alone = matches!(action, Action::Talk(..));
+                    let more = i + HOTKEY_ACTIONS;
+                    let shown = second.is_some() || *capturing == Some(more);
+                    ui.label(name);
+                    let (now_set, add) = hotkey_field(ui, i, first, capturing, alone, first.is_some() && !shown);
+                    if now_set {
                         set = Some(i);
                     }
-                    slots.push(slot);
+                    if add {
+                        wait_for_key(ui, capturing, more);
+                    }
                     ui.end_row();
+                    if shown || add {
+                        ui.label("");
+                        if hotkey_field(ui, more, second, capturing, alone, false).0 {
+                            set = Some(more);
+                        }
+                        ui.end_row();
+                    }
+                    firsts.push(first);
+                    seconds.push(second);
                 }
                 if let Some(row) = set {
+                    let mut slots: Vec<&mut Option<String>> = firsts.into_iter().chain(seconds).collect();
                     take_from_others(&mut slots, row);
                 }
             });
@@ -2303,7 +2420,11 @@ impl eframe::App for App {
         // A disabled preview makes no pictures either, except while a region is being picked on it.
         let no_preview = hidden || (!self.config.preview && !self.picking_region);
         if let Some(session) = self.active_session().or(self.preview.as_ref()) {
-            session.shared.preview_hidden.store(no_preview, Ordering::Relaxed);
+            session.shared.preview_hidden.store(no_preview, Ordering::Release);
+            #[cfg(windows)]
+            if !no_preview && (self.texture.is_some() || self.active_session().is_some()) {
+                session.refresh_preview_if_needed();
+            }
         }
         if let Some(camera) = &self.camera {
             camera.shared.hidden.store(no_preview, Ordering::Relaxed);
@@ -2325,34 +2446,42 @@ impl eframe::App for App {
         ctx.request_repaint_after(repaint_interval(self.active_session().is_some(), &self.meters));
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let _p = crate::profiler::scope("ui/frame");
         self.last_drawn = Instant::now();
         let ctx = ui.ctx().clone();
         self.update_texture(&ctx);
         self.update_camera_texture(&ctx);
-        let bar = egui::Frame::new().fill(GREY7).inner_margin(Margin::symmetric(8, 3));
-        egui::Panel::top("menu").frame(bar).show(ui, |ui| self.menu_bar(ui));
-        egui::Panel::bottom("status").frame(bar.inner_margin(Margin::symmetric(10, 4))).show(ui, |ui| self.status_bar(ui));
+        // No lines between the parts of the window: the docks stand out by being lighter.
+        let bar = egui::Frame::new().fill(GREY8).inner_margin(Margin::symmetric(8, 3));
+        egui::Panel::top("menu").frame(bar).show_separator_line(false).show(ui, |ui| self.menu_bar(ui, frame));
+        egui::Panel::bottom("status")
+            .frame(bar.inner_margin(Margin::symmetric(10, 4)))
+            .show_separator_line(false)
+            .show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("docks")
-            .frame(egui::Frame::new().fill(GREY7).inner_margin(Margin::symmetric(4, 4)))
+            .frame(egui::Frame::new().fill(GREY8).inner_margin(Margin::symmetric(4, 4)))
+            .show_separator_line(false)
             .resizable(false)
             .exact_size(DOCK_HEIGHT)
             .show(ui, |ui| self.docks(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(GREY8).inner_margin(Margin::same(6)))
             .show(ui, |ui| self.preview_area(ui));
-        self.settings_dialog(&ctx);
+        self.settings_dialog(&ctx, frame);
         self.update_dialog(&ctx);
         self.profiler.show(&ctx);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.window_place.is_some() {
+            self.config.window = self.window_place;
+        }
         // Saved first, in case finishing the recording hangs.
-        self.config.save();
+        let _ = self.config.save();
         if let Some(path) = finish_on_exit(std::mem::replace(&mut self.rec, RecState::Idle)) {
             self.recording_finished(&path);
-            self.config.save();
+            let _ = self.config.save();
         }
         for job in self.jobs.drain(..) {
             let _ = job.join();
@@ -2591,13 +2720,14 @@ fn paste_camera(rgba: &mut [u8], width: u32, height: u32, frame: &CameraFrame, p
     }
 }
 
-/// An OBS-style dock: titled panel with a border.
+/// An OBS-style dock: a titled panel, set apart from the window by its lighter fill and from its
+/// darker title strip.
 fn dock(ui: &mut egui::Ui, title: &str, size: Vec2, content: impl FnOnce(&mut egui::Ui)) {
     ui.allocate_ui_with_layout(size, Layout::top_down(Align::Min), |ui| {
-        egui::Frame::new().fill(GREY6).stroke(Stroke::new(1.0, GREY4)).corner_radius(4).show(ui, |ui| {
-            ui.set_min_size(size - vec2(2.0, 2.0));
-            ui.set_max_width(size.x - 2.0);
-            egui::Frame::new().fill(GREY7).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
+        egui::Frame::new().fill(DOCK).corner_radius(4).show(ui, |ui| {
+            ui.set_min_size(size);
+            ui.set_max_width(size.x);
+            egui::Frame::new().fill(GREY7).corner_radius(CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 }).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new(title).strong());
             });
@@ -2789,11 +2919,24 @@ fn combo<T: Copy + PartialEq>(
     label: impl Fn(T) -> String,
     width: f32,
 ) {
-    ComboBox::from_id_salt(id).width(width).selected_text(label(*value)).show_ui(ui, |ui| {
+    ComboBox::from_id_salt(id).width(fit(ui, width, 0.0)).selected_text(label(*value)).show_ui(ui, |ui| {
         for &option in options {
             ui.selectable_value(value, option, label(option));
         }
     });
+}
+
+/// `wanted` wide, or less when the row has no room for it and for `then` after it: a long label
+/// in some languages must not widen the Settings dialog.
+fn fit(ui: &egui::Ui, wanted: f32, then: f32) -> f32 {
+    let room = ui.available_width() - if then > 0.0 { then + ui.spacing().item_spacing.x } else { 0.0 };
+    wanted.min(room).max(0.0)
+}
+
+/// How wide a button with `text` is.
+fn button_width(ui: &egui::Ui, text: &str) -> f32 {
+    let galley = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
+    galley.size().x + 2.0 * ui.spacing().button_padding.x
 }
 
 /// OBS-style device picker: "(Por defecto)", "Deshabilitado" or a specific device.
@@ -2808,7 +2951,7 @@ fn device_combo(ui: &mut egui::Ui, id: &str, enabled: &mut bool, device: &mut Op
             .and_then(|id| devices.iter().find(|d| &d.id == id))
             .map_or(default.to_owned(), |d| d.name.clone())
     };
-    ComboBox::from_id_salt(id).width(330.0).truncate().selected_text(current).show_ui(ui, |ui| {
+    ComboBox::from_id_salt(id).width(fit(ui, 330.0, 0.0)).truncate().selected_text(current).show_ui(ui, |ui| {
         if ui.selectable_label(*enabled && device.is_none(), default).clicked() {
             (*enabled, *device) = (true, None);
         }
@@ -2882,41 +3025,66 @@ fn apply_theme(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
 }
 
-/// "(Ctrl+Alt+R)" for tooltips, or nothing when unassigned.
-fn hotkey_hint(hotkey: &Option<String>) -> String {
-    hotkey.as_ref().map_or(String::new(), |h| format!("({h})"))
+/// "(Ctrl+Alt+R)" or "(Ctrl+Alt+R, F9)" for tooltips, or nothing when unassigned.
+fn hotkey_hint(first: &Option<String>, second: &Option<String>) -> String {
+    let set: Vec<&str> = [first, second].into_iter().filter_map(|h| h.as_deref()).collect();
+    if set.is_empty() { String::new() } else { format!("({})", set.join(", ")) }
 }
 
-/// OBS-style hotkey field: click it, then press the combination; Escape cancels, × clears.
-/// One hotkey's button; true when a new combination was just set.
-/// `alone`: a modifier key pressed and let go by itself is taken too (push-to-talk).
-fn hotkey_field(ui: &mut egui::Ui, row: usize, slot: &mut Option<String>, capturing: &mut Option<usize>, alone: bool) -> bool {
+/// OBS-style hotkey field: click it, then press the combination; Escape cancels, × clears, and
+/// `add` shows a + that asks for a second combination. Whether a new combination was just set,
+/// and whether + was clicked.
+/// `alone`: a key that can be a hotkey by itself (Ctrl, Alt, Shift, Caps Lock), pressed and let go
+/// alone, is taken too (push-to-talk).
+fn hotkey_field(ui: &mut egui::Ui, row: usize, slot: &mut Option<String>, capturing: &mut Option<usize>, alone: bool, add: bool) -> (bool, bool) {
     let mut set = false;
+    let mut added = false;
     ui.horizontal(|ui| {
         let waiting = *capturing == Some(row);
+        let waited_on = egui::Id::unique(KEYS_WAITED_ON);
+        if !waiting && ui.data(|d| d.get_temp::<KeyWait>(waited_on)).is_some_and(|wait| wait.row == row) {
+            ui.data_mut(|d| d.remove::<KeyWait>(waited_on));
+        }
         let text = if waiting {
             tr!("Pulsa una combinación…", "Press a combination…").to_owned()
         } else {
             slot.clone().unwrap_or_else(|| tr!("(ninguno)", "(none)").to_owned())
         };
-        let button = Button::new(RichText::new(text).monospace()).min_size(vec2(220.0, 24.0));
+        // Narrow buttons, so that × and + fit beside the longest names.
+        ui.spacing_mut().button_padding.x = 5.0;
+        // A rare very long combination still shows whole, the dialog growing for it. Room is
+        // kept for + in every row, so the fields line up.
+        let buttons = button_width(ui, "×") + ui.spacing().item_spacing.x + button_width(ui, "+");
+        let width = fit(ui, 220.0, buttons);
+        let button = Button::new(RichText::new(text).monospace()).min_size(vec2(width, 24.0));
         if ui.add(button.fill(if waiting { PRIMARY } else { GREY4 })).clicked() {
-            *capturing = Some(row);
+            wait_for_key(ui, capturing, row);
         }
         if ui.add_enabled(slot.is_some(), Button::new("×")).on_hover_text(tr!("Quitar", "Clear")).clicked() {
             *slot = None;
         }
+        if add && ui.button("+").on_hover_text(tr!("Añadir otra combinación", "Add another combination")).clicked() {
+            added = true;
+        }
         if waiting {
-            // Ctrl, Alt and Shift arrive as key presses of their own before the actual key. One let
-            // go while still waiting is a key alone: a combination ends the wait at its key.
+            let mut wait = match ui.data(|d| d.get_temp::<KeyWait>(waited_on)) {
+                Some(wait) if wait.row == row => wait,
+                _ => KeyWait { row, ..Default::default() },
+            };
             let pressed = ui.input(|i| {
-                i.events.iter().find_map(|e| match e {
-                    egui::Event::Key { key: egui::Key::Escape, pressed: true, .. } => Some(None),
-                    egui::Event::Key { key, pressed: true, modifiers, .. } => hotkeys::format(*modifiers, *key).map(Some),
-                    egui::Event::Key { key, pressed: false, .. } if alone => hotkeys::format_alone(*key).map(Some),
-                    _ => None,
-                })
+                // The window left: the keys it let go meanwhile (Alt of Alt+Tab, say) go unseen, or
+                // are made-up releases that come with leaving. It starts over.
+                if i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))) {
+                    wait = KeyWait { row, ..Default::default() };
+                    return None;
+                }
+                wait.frame(&i.events, alone)
             });
+            if pressed.is_some() {
+                ui.data_mut(|d| d.remove::<KeyWait>(waited_on));
+            } else {
+                ui.data_mut(|d| d.insert_temp(waited_on, wait));
+            }
             if let Some(text) = pressed {
                 if text.is_some() {
                     *slot = text;
@@ -2926,7 +3094,160 @@ fn hotkey_field(ui: &mut egui::Ui, row: usize, slot: &mut Option<String>, captur
             }
         }
     });
-    set
+    (set, added)
+}
+
+/// Where the waiting hotkey field keeps its `KeyWait`.
+const KEYS_WAITED_ON: &str = "keys waited on";
+
+/// Makes the hotkey field of `row` wait for a key, none pressed yet.
+fn wait_for_key(ui: &egui::Ui, capturing: &mut Option<usize>, row: usize) {
+    *capturing = Some(row);
+    ui.data_mut(|d| d.remove::<KeyWait>(egui::Id::unique(KEYS_WAITED_ON)));
+}
+
+/// The keys a hotkey field has seen while it waits. Ctrl, Alt and Shift arrive as key presses of
+/// their own before the actual key, so one let go is a key alone only if no other key was pressed
+/// since all were last up: not after a combination that is refused (Shift+T) or that egui turns
+/// into Copy, Cut or Paste. A key egui never tells of (Ctrl+V with nothing to paste, one another
+/// application registered as a hotkey) counts when it is let go before the modifier or in the same
+/// frame, and Windows is asked whether one is still down when the modifier goes first. One that a
+/// keyboard hook swallows (AutoHotkey) cannot be seen at all. Keys are told apart by where
+/// they are on the keyboard: one let go can be named after other modifiers than when pressed
+/// (Shift+1 is "!" pressed and "1" let go if Shift goes first).
+#[derive(Clone, Default)]
+struct KeyWait {
+    row: usize,
+    /// Pressed during the wait and not let go yet.
+    down: Vec<egui::Key>,
+    /// Pressed since `down` was last empty; `Copy` for a press egui did not tell.
+    pressed: Vec<egui::Key>,
+    /// Already held when the wait began (seen as they repeat).
+    before: Vec<egui::Key>,
+}
+
+impl KeyWait {
+    /// What a frame's events end the wait with, if they do. A key alone is not taken when a key
+    /// whose press went unseen is let go after it in the same frame: let go after the modifier,
+    /// but before Windows could be asked whether it is down.
+    fn frame(&mut self, events: &[egui::Event], alone: bool) -> Option<Option<String>> {
+        let place = |key: &egui::Key, physical_key: &Option<egui::Key>| physical_key.unwrap_or(*key);
+        for (i, event) in events.iter().enumerate() {
+            let Some(end) = self.event(event, alone) else { continue };
+            let later = &events[i + 1..];
+            let pressed_later: Vec<egui::Key> = later
+                .iter()
+                .filter_map(|e| match e {
+                    egui::Event::Key { key, physical_key, pressed: true, .. } => Some(place(key, physical_key)),
+                    _ => None,
+                })
+                .collect();
+            let unseen_let_go = later.iter().any(|e| {
+                matches!(e, egui::Event::Key { key, physical_key, pressed: false, .. }
+                    if !pressed_later.contains(&place(key, physical_key)) && !self.before.contains(&place(key, physical_key)))
+            });
+            if !(matches!(event, egui::Event::Key { pressed: false, .. }) && unseen_let_go) {
+                return Some(end);
+            }
+        }
+        None
+    }
+
+    /// What one event ends the wait with, if it does: a combination, a key alone (`alone`), or
+    /// none (Escape).
+    fn event(&mut self, event: &egui::Event, alone: bool) -> Option<Option<String>> {
+        match event {
+            egui::Event::Key { key: egui::Key::Escape, pressed: true, .. } => Some(None),
+            egui::Event::Key { key, physical_key, pressed: true, repeat, modifiers } => {
+                let place = physical_key.unwrap_or(*key);
+                if self.down.contains(&place) || self.before.contains(&place) {
+                    return None; // held down, repeating
+                }
+                if *repeat && self.down.is_empty() {
+                    // Held since before the wait: egui saw it go down then.
+                    self.before.push(place);
+                    return None;
+                }
+                self.down.push(place);
+                self.pressed.push(*key);
+                hotkeys::format(*modifiers, *key).map(Some)
+            }
+            egui::Event::Key { key, physical_key, pressed: false, .. } => {
+                let place = physical_key.unwrap_or(*key);
+                if let Some(i) = self.before.iter().position(|k| *k == place) {
+                    self.before.remove(i);
+                    return None;
+                }
+                let Some(i) = self.down.iter().position(|k| *k == place) else {
+                    // Its press went elsewhere (Ctrl+V with nothing to paste, another
+                    // application's hotkey): another key all the same.
+                    if !self.down.is_empty() {
+                        self.pressed.push(egui::Key::Copy);
+                    }
+                    return None;
+                };
+                self.down.remove(i);
+                // A key egui never told of may still be down (see `other_key_down`); not in tests,
+                // where the keys are made up.
+                let others = || !cfg!(test) && crate::platform::hotkeys::other_key_down();
+                let set = if alone { key_alone(&self.pressed, *key).filter(|_| !others()).and_then(hotkeys::format_alone) } else { None };
+                if self.down.is_empty() {
+                    self.pressed.clear();
+                }
+                set.map(Some)
+            }
+            egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
+                if !self.down.is_empty() {
+                    self.pressed.push(egui::Key::Copy);
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The key alone that letting go of `key` gives, from the keys pressed since all were up: `key`,
+/// if it was the only one. AltGr is Right Alt, also when Windows' made-up Left Ctrl that comes with it
+/// gets through (a program with a keyboard hook can hold back the Right Alt it is told apart by),
+/// as the hotkey then sees it.
+fn key_alone(pressed: &[egui::Key], key: egui::Key) -> Option<egui::Key> {
+    use egui::Key::{AltRight, ControlLeft};
+    match pressed {
+        [only] if *only == key => Some(key),
+        [a, b] if cfg!(windows) && matches!((*a, *b), (ControlLeft, AltRight) | (AltRight, ControlLeft)) && [ControlLeft, AltRight].contains(&key) => Some(AltRight),
+        _ => None,
+    }
+}
+
+/// Where the preview picture goes in `rect`, with `ppp` pixels per point, and how many pixels
+/// wide to ask for it. Its shape is the source's (`source`; before it is known, the `picture`'s,
+/// else 16:9), never the picture's: that one's height is rounded down, so the width asked from its
+/// shape changed the next picture's, which changed the width again, and the preview went back
+/// and forth between two sizes, never drawn pixel for pixel. A picture as wide as asked is drawn
+/// pixel for pixel, on whole pixels; another (the window was just resized, or the source is
+/// smaller than the preview) is scaled to fit.
+fn preview_canvas(rect: Rect, ppp: f32, source: Option<(u32, u32)>, picture: Option<[usize; 2]>) -> (Rect, usize) {
+    let aspect = match (source, picture) {
+        (Some((w, h)), _) if w > 0 && h > 0 => w as f32 / h as f32,
+        (_, Some([w, h])) if w > 0 && h > 0 => w as f32 / h as f32,
+        _ => 16.0 / 9.0,
+    };
+    let fitted = if rect.width() / rect.height() > aspect {
+        vec2(rect.height() * aspect, rect.height())
+    } else {
+        vec2(rect.width(), rect.width() / aspect)
+    };
+    // Rounded down, so that it is never wider than drawn.
+    let pixels = (fitted.x * ppp + 0.001).floor().max(1.0) as usize;
+    match picture {
+        Some([w, h]) if w == pixels && h as f32 <= fitted.y * ppp + 1.0 => {
+            let size = vec2(w as f32, h as f32);
+            let min = (rect.center() * ppp - size / 2.0).round() / ppp;
+            (Rect::from_min_size(min, size / ppp), pixels)
+        }
+        _ => (Rect::from_center_size(rect.center(), fitted), pixels),
+    }
 }
 
 /// A combination set for one action is taken from any other that had it: the system would
@@ -3026,6 +3347,7 @@ mod tests {
             saved_settings: String::new(),
             settings_dirty: false,
             settings_checked: Instant::now(),
+            settings_error: None,
             camera_ended_shown: false,
             meters: [0.0; 3],
             meter_db: [[-60.0; 2]; 3],
@@ -3050,8 +3372,10 @@ mod tests {
             hotkeys_bound: false,
             bound_actions: Arc::default(),
             push_to_talk: false,
-            talking: false,
+            talking: [false; 2],
+            talk_bindings: Vec::new(),
             native_window: None,
+            window_place: None,
             tray: None,
             tray_commands: Arc::new(Mutex::new(Vec::new())),
             hidden: false,
@@ -3145,7 +3469,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("obs-lite-plus-test-{}", std::process::id()));
         let path = dir.join("settings.json");
         let mut app = test_app();
-        assert!(app.config.save());
+        app.config.save().unwrap();
         app.saved_settings = serde_json::to_string(&app.config).unwrap();
         app.config.system_volume = 0.25;
         app.settings_dirty = true;
@@ -3163,6 +3487,35 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(during_failure, 1.0);
         assert_eq!(after_retry, 0.25, "the failed write was marked saved and never retried");
+    }
+
+    #[test]
+    fn applying_settings_reports_a_failed_write_and_the_new_choice_can_be_saved_later() {
+        let _settings = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("obs-lite-plus-test-{}", std::process::id()));
+        let path = dir.join("settings.json");
+        let mut app = test_app();
+        app.config.save().unwrap();
+        let before = app.config.replay_seconds;
+        app.saved_settings = serde_json::to_string(&app.config).unwrap();
+        let blocked = path.with_extension(format!("{}.new", std::process::id()));
+        std::fs::create_dir(&blocked).unwrap();
+
+        let mut draft = app.config.clone();
+        draft.replay_seconds = before + 5;
+        app.apply_settings(draft);
+        let reported = app.status.as_ref().is_some_and(|status| status.error);
+        let during_failure = Config::load().replay_seconds;
+        std::fs::remove_dir(&blocked).unwrap();
+
+        app.settings_checked -= Duration::from_secs(2);
+        app.save_changed_settings();
+        let saved_later = Config::load().replay_seconds;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(during_failure, before, "the previous file should still be readable");
+        assert_eq!(saved_later, before + 5, "the draft should still be retried after a failure");
+        assert!(reported, "applying settings did not report the write failure");
+        assert!(app.status.is_none(), "the error stayed after the retry saved the settings");
     }
 
     #[test]
@@ -3219,9 +3572,24 @@ mod tests {
     }
 
     #[test]
+    fn a_hotkey_that_starts_or_stops_something_says_so() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        i18n::set(Language::English);
+        // (recording, replay buffer) before and after the hotkey.
+        assert_eq!(hotkey_notice((false, false), (true, false)), Some(("Recording started", true)));
+        assert_eq!(hotkey_notice((true, true), (false, true)), Some(("Recording stopped", false)));
+        assert_eq!(hotkey_notice((true, false), (true, true)), Some(("Replay buffer started", true)));
+        assert_eq!(hotkey_notice((false, true), (false, false)), Some(("Replay buffer stopped", false)));
+        // Nothing changed (a pause, a screenshot, a start that failed): nothing to say.
+        assert_eq!(hotkey_notice((true, false), (true, false)), None);
+        assert_eq!(hotkey_notice((false, false), (false, false)), None);
+        i18n::set(Language::Spanish);
+    }
+
+    #[test]
     fn push_to_talk_acts_on_press_and_release_the_others_on_press() {
-        assert!(matches!(hotkey_action(Action::Talk(false), true), Some(Action::Talk(true))));
-        assert!(matches!(hotkey_action(Action::Talk(true), false), Some(Action::Talk(false))));
+        assert!(matches!(hotkey_action(Action::Talk(0, false), true), Some(Action::Talk(0, true))));
+        assert!(matches!(hotkey_action(Action::Talk(1, true), false), Some(Action::Talk(1, false))));
         assert!(matches!(hotkey_action(Action::ToggleRecording, true), Some(Action::ToggleRecording)));
         // Letting go of Start / Stop must not stop the recording it just started.
         assert!(hotkey_action(Action::ToggleRecording, false).is_none());
@@ -3244,13 +3612,20 @@ mod tests {
         assert_eq!(mic_gain(&app), 0.25, "without push-to-talk the mic is heard");
         app.set_push_to_talk(true);
         assert_eq!(mic_gain(&app), 0.0, "push-to-talk set and not held");
-        app.handle(&ctx, Action::Talk(true));
+        app.handle(&ctx, Action::Talk(0, true));
         assert_eq!(mic_gain(&app), 0.25, "held");
-        app.handle(&ctx, Action::Talk(false));
+        app.handle(&ctx, Action::Talk(0, false));
         assert_eq!(mic_gain(&app), 0.0, "let go");
+        // Both combinations held: let go of one, the other still lets the mic through.
+        app.handle(&ctx, Action::Talk(0, true));
+        app.handle(&ctx, Action::Talk(1, true));
+        app.handle(&ctx, Action::Talk(0, false));
+        assert_eq!(mic_gain(&app), 0.25, "the second still held");
+        app.handle(&ctx, Action::Talk(1, false));
+        assert_eq!(mic_gain(&app), 0.0, "both let go");
         // Muted stays muted while held.
         app.config.mic_muted = true;
-        app.handle(&ctx, Action::Talk(true));
+        app.handle(&ctx, Action::Talk(0, true));
         assert_eq!(mic_gain(&app), 0.0, "muted and held");
         app.config.mic_muted = false;
         // Hotkeys let go (Settings open) while held: the release never comes, so it is not
@@ -3263,11 +3638,28 @@ mod tests {
 
     #[test]
     fn push_to_talk_that_cannot_be_registered_does_not_silence_the_mic() {
-        assert!(push_to_talk_registered(Some("F9"), &[]));
-        assert!(push_to_talk_registered(Some("F9"), &["Ctrl+Alt+R".into()]));
+        let registered = |first: Option<&str>, second: Option<&str>, failed: &[&str]| {
+            let second = crate::config::SecondHotkeys { push_to_talk: second.map(Into::into), ..Default::default() };
+            let hotkeys = Hotkeys { push_to_talk: first.map(Into::into), second, ..Default::default() };
+            let (bindings, actions) = hotkey_bindings(&hotkeys);
+            let failed: Vec<String> = failed.iter().map(|&f| f.into()).collect();
+            !registered_talks(&bindings, &actions, &failed).is_empty()
+        };
+        assert!(registered(Some("F9"), None, &[]));
+        assert!(registered(Some("F9"), None, &["Ctrl+Alt+R"]));
         // Taken by another application: nothing could ever let the mic through.
-        assert!(!push_to_talk_registered(Some("F9"), &["F9".into()]));
-        assert!(!push_to_talk_registered(None, &[]));
+        assert!(!registered(Some("F9"), None, &["F9"]));
+        assert!(!registered(None, None, &[]));
+        // One of two taken: the other still works.
+        assert!(registered(Some("F9"), Some("F10"), &["F9"]));
+        assert!(!registered(Some("F9"), Some("F10"), &["F9", "F10"]));
+        // The same as another action's: registered once, for that action.
+        assert!(!registered(Some("Ctrl+Alt+R"), None, &[]));
+        // Only the registered one counts, so a desktop that gives it no key turns push-to-talk off.
+        let second = crate::config::SecondHotkeys { push_to_talk: Some("F10".into()), ..Default::default() };
+        let hotkeys = Hotkeys { push_to_talk: Some("F9".into()), second, ..Default::default() };
+        let (bindings, actions) = hotkey_bindings(&hotkeys);
+        assert_eq!(registered_talks(&bindings, &actions, &["F9".into()]), [3], "Start / Stop, Pause, F9, F10");
         // Global hotkeys unavailable on this desktop.
         let mut app = test_app();
         app.config.hotkeys.push_to_talk = Some("F9".into());
@@ -3506,6 +3898,84 @@ mod tests {
     }
 
     #[test]
+    fn the_window_place_is_kept_while_shown_normally_and_not_while_minimized() {
+        let mut app = test_app();
+        let ctx = egui::Context::default();
+        // A 1.5 screen scale: egui's points are the desktop's pixels / 1.5.
+        // `outer` is None where the desktop does not tell where the window is (Wayland).
+        let pass = |app: &mut App, minimized: bool, maximized: bool, outer: Option<Rect>, inner: Rect| {
+            let info = egui::ViewportInfo {
+                native_pixels_per_point: Some(1.5),
+                outer_rect: outer,
+                inner_rect: outer.map(|_| inner),
+                minimized: Some(minimized),
+                maximized: Some(maximized),
+                fullscreen: Some(false),
+                ..Default::default()
+            };
+            let mut input = egui::RawInput { screen_rect: Some(inner), ..Default::default() };
+            input.viewports.insert(egui::ViewportId::ROOT, info);
+            let mut output = ctx.run_ui(input, |ui| app.track_window_place(ui.ctx()));
+            output.textures_delta.clear(); // no renderer
+        };
+        let normal = Rect::from_min_size(egui::pos2(200.0, 100.0), vec2(1000.0, 700.0));
+        pass(&mut app, false, false, Some(normal), normal.shrink(5.0));
+        let kept = WindowPlace { position: cfg!(windows).then_some([300, 150]), size: [990.0, 690.0], maximized: false };
+        assert_eq!(app.window_place, Some(kept));
+        // Maximized: the size and place to restore to stay.
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0));
+        pass(&mut app, false, true, Some(screen), screen);
+        assert_eq!(app.window_place, Some(WindowPlace { maximized: true, ..kept }));
+        // Minimized (to the tray, say) it is not where it should open again.
+        pass(&mut app, true, false, None, Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::ZERO));
+        assert_eq!(app.window_place, Some(WindowPlace { maximized: true, ..kept }));
+        // Where the window's position is not known, its size still is.
+        pass(&mut app, false, false, None, Rect::from_min_size(egui::Pos2::ZERO, vec2(1100.0, 750.0)));
+        assert_eq!(app.window_place.map(|w| (w.size, w.maximized)), Some(([1100.0, 750.0], false)));
+    }
+
+    #[test]
+    fn the_settings_dialog_keeps_its_width_on_every_page_in_every_language() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let pages = [SettingsPage::General, SettingsPage::Output, SettingsPage::Audio, SettingsPage::Video, SettingsPage::Hotkeys];
+        // The Hotkeys page also while its first and last rows wait for a key, and while a second
+        // combination is being added (row 13: push-to-talk's).
+        let cases = pages.map(|page| (page, None)).into_iter().chain([(SettingsPage::Hotkeys, Some(0)), (SettingsPage::Hotkeys, Some(6)), (SettingsPage::Hotkeys, Some(13))]);
+        let cases: Vec<_> = cases.collect();
+        for language in Language::ALL {
+            i18n::set(language);
+            let mut widths = Vec::new();
+            for &(page, capturing) in &cases {
+                let mut app = test_app();
+                app.settings = Some(SettingsDialog { draft: Config::default(), page, capturing });
+                let ctx = egui::Context::default();
+                apply_theme(&ctx); // the spacing users see
+                let frame = eframe::Frame::_new_kittest();
+                let mut shapes = Vec::new();
+                // The first passes size the dialog.
+                for _ in 0..4 {
+                    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0))), ..Default::default() };
+                    let mut output = ctx.run_ui(input, |ui| app.settings_dialog(ui.ctx(), &frame));
+                    output.textures_delta.clear(); // no renderer
+                    shapes = output.shapes;
+                }
+                let rect = ctx.memory(|m| m.area_rect(egui::Id::unique("settings"))).expect("the dialog was shown");
+                widths.push(rect.width());
+                let mut pending: Vec<egui::Shape> = shapes.into_iter().map(|c| c.shape).collect();
+                while let Some(shape) = pending.pop() {
+                    match shape {
+                        egui::Shape::Vec(inner) => pending.extend(inner),
+                        egui::Shape::Text(t) => assert!(!t.galley.elided, "{language:?} {page:?}: {:?} is cut", t.galley.text()),
+                        _ => {}
+                    }
+                }
+            }
+            assert!(widths.iter().all(|&w| w == widths[0]), "{language:?}: {widths:?}");
+        }
+        i18n::set(Language::Spanish);
+    }
+
+    #[test]
     fn update_dialog_buttons_stay_inside_it_in_every_language() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
         let installer = crate::update::Installer { url: "https://example.com".into(), sha256: String::new() };
@@ -3634,7 +4104,8 @@ mod tests {
 
     /// One pass of the settings dialog with `events` as input.
     fn settings_pass(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) {
-        let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| app.settings_dialog(ui.ctx()));
+        let frame = eframe::Frame::_new_kittest();
+        let mut output = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| app.settings_dialog(ui.ctx(), &frame));
         output.textures_delta.clear();
     }
 
@@ -3707,13 +4178,19 @@ mod tests {
     }
 
     #[test]
-    fn right_alt_alone_is_taken_only_for_push_to_talk() {
+    fn a_key_alone_is_taken_only_for_push_to_talk() {
         let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
-        let key = |pressed| egui::Event::Key { key: egui::Key::AltRight, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
         let ctx = egui::Context::default();
         // Rows: Start / Stop Recording is the first, push-to-talk the last (6).
         // Each row's hotkey before, and the one wanted after.
-        for (row, before, wanted) in [(0, Some("Ctrl+Alt+R"), None), (6, None, Some("AltRight"))] {
+        for (lone, row, before, wanted) in [
+            (egui::Key::AltRight, 0, Some("Ctrl+Alt+R"), None),
+            (egui::Key::ControlLeft, 0, Some("Ctrl+Alt+R"), None),
+            (egui::Key::AltRight, 6, None, cfg!(windows).then_some("AltRight")),
+            (egui::Key::ControlLeft, 6, None, cfg!(windows).then_some("ControlLeft")),
+            (egui::Key::CapsLock, 6, None, cfg!(windows).then_some("CapsLock")),
+        ] {
+            let key = |pressed| egui::Event::Key { key: lone, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
             let mut app = test_app();
             app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(row) });
             settings_pass(&ctx, &mut app, Vec::new());
@@ -3730,6 +4207,166 @@ mod tests {
                 assert_eq!(dialog.capturing, Some(row), "still waiting for a combination");
             }
         }
+    }
+
+    #[test]
+    fn a_key_alone_is_one_let_go_with_no_other_pressed_since_the_wait_began() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        use egui::Key::{AltLeft, AltRight, C, ControlLeft, Exclamationmark, Num1, ShiftLeft, T, V};
+        let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        // The key on the 1 key, named after the modifiers held.
+        let one = |key, pressed| egui::Event::Key { key, physical_key: Some(Num1), pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        let shift_one = || vec![vec![key(ShiftLeft, true)], vec![one(Exclamationmark, true)], vec![key(ShiftLeft, false)], vec![one(Num1, false)]];
+        let ctrl_alone = [vec![key(ControlLeft, true)], vec![key(ControlLeft, false)]];
+        // Push-to-talk's hotkey (row 6) waits; each frame's keys, and what is set.
+        for (frames, wanted) in [
+            // Shift+T is refused: letting go of Shift afterwards does not make Shift alone.
+            (vec![vec![key(ShiftLeft, true)], vec![key(T, true), key(T, false)], vec![key(ShiftLeft, false)]], None),
+            // AltGr, with Windows' made-up Left Ctrl let go before Right Alt.
+            (vec![vec![key(ControlLeft, true), key(AltRight, true)], vec![key(ControlLeft, false)], vec![key(AltRight, false)]], cfg!(windows).then_some("AltRight")),
+            // A key held before the wait began, let go during it, then pressed and let go alone.
+            (vec![vec![key(ShiftLeft, false)], vec![key(ShiftLeft, true)], vec![key(ShiftLeft, false)]], cfg!(windows).then_some("ShiftLeft")),
+            // A refused key let go first, then a key alone.
+            (vec![vec![key(T, true)], vec![key(T, false)], vec![key(ControlLeft, true)], vec![key(ControlLeft, false)]], cfg!(windows).then_some("ControlLeft")),
+            // The window left with Alt down (Alt+Tab): the made-up release that comes with leaving
+            // is not Alt alone; a key alone once back is.
+            (vec![vec![key(AltLeft, true)], vec![key(AltLeft, false), egui::Event::WindowFocused(false)], vec![egui::Event::WindowFocused(true), key(ControlLeft, true)], vec![key(ControlLeft, false)]], cfg!(windows).then_some("ControlLeft")),
+            // Ctrl+C, which egui turns into Copy, with Ctrl let go first.
+            (vec![vec![key(ControlLeft, true)], vec![egui::Event::Copy], vec![key(ControlLeft, false)], vec![key(C, false)]], None),
+            // Ctrl+V with nothing to paste: egui tells only the V let go.
+            (vec![vec![key(ControlLeft, true)], vec![key(V, false)], vec![key(ControlLeft, false)]], None),
+            // The same with Ctrl let go just before V, in one frame; then Shift alone is taken.
+            (vec![vec![key(ControlLeft, true)], vec![key(ControlLeft, false), key(V, false)], vec![key(ShiftLeft, true)], vec![key(ShiftLeft, false)]], cfg!(windows).then_some("ShiftLeft")),
+            // Ctrl alone, then T pressed and let go, all in one frame: Ctrl alone.
+            (vec![vec![key(ControlLeft, true)], vec![key(ControlLeft, false), key(T, true), key(T, false)]], cfg!(windows).then_some("ControlLeft")),
+            // Shift+1 with Shift let go first, so the key goes down as "!" and up as "1", twice
+            // (egui then still thinks "!" is held), and then a key alone.
+            (
+                [shift_one(), shift_one(), ctrl_alone.to_vec()].concat(),
+                cfg!(windows).then_some("ControlLeft"),
+            ),
+        ] {
+            let ctx = egui::Context::default();
+            let mut app = test_app();
+            app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(6) });
+            settings_pass(&ctx, &mut app, Vec::new());
+            for events in frames {
+                settings_pass(&ctx, &mut app, events);
+            }
+            let dialog = app.settings.as_ref().unwrap();
+            assert_eq!(dialog.draft.hotkeys.push_to_talk.as_deref(), wanted);
+            assert_eq!(dialog.capturing, if wanted.is_some() { None } else { Some(6) });
+        }
+        // Shift pressed before the wait began, held until it repeats, then let go: not taken.
+        let ctx = egui::Context::default();
+        let mut app = test_app();
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: None });
+        settings_pass(&ctx, &mut app, vec![key(ShiftLeft, true)]);
+        app.settings.as_mut().unwrap().capturing = Some(6);
+        settings_pass(&ctx, &mut app, vec![key(ShiftLeft, true)]);
+        settings_pass(&ctx, &mut app, vec![key(ShiftLeft, false)]);
+        let dialog = app.settings.as_ref().unwrap();
+        assert_eq!((dialog.draft.hotkeys.push_to_talk.as_deref(), dialog.capturing), (None, Some(6)));
+        // Pressed again during the wait and let go alone: taken.
+        settings_pass(&ctx, &mut app, vec![key(ShiftLeft, true)]);
+        settings_pass(&ctx, &mut app, vec![key(ShiftLeft, false)]);
+        assert_eq!(app.settings.as_ref().unwrap().draft.hotkeys.push_to_talk.as_deref(), cfg!(windows).then_some("ShiftLeft"));
+    }
+
+    #[test]
+    fn the_preview_keeps_one_size_and_is_drawn_pixel_for_pixel() {
+        // The capture's picture for a width asked (`preview_pixels`, `preview_due`).
+        let picture = |(w, h): (u32, u32), asked: usize| {
+            let (w, h) = (w as usize, h as usize);
+            let pw = asked.clamp(64.min(w), w);
+            [pw, (h * pw / w).max(1)]
+        };
+        for source in [(1920, 1080), (2560, 1440), (1366, 768), (1280, 1024)] {
+            for ppp in [1.0, 1.25, 1.5] {
+                for height in (300..700).step_by(7) {
+                    // 490 points high in a 1168 point wide area went back and forth before.
+                    for width in [1168.0, height as f32 * 1.2] {
+                        let rect = Rect::from_min_size(pos2(4.0, 60.0), vec2(width, height as f32));
+                        let (_, first) = preview_canvas(rect, ppp, Some(source), None);
+                        let shown = picture(source, first);
+                        let (canvas, again) = preview_canvas(rect, ppp, Some(source), Some(shown));
+                        assert_eq!(again, first, "{source:?} at {ppp} in {width}x{height}");
+                        assert!(rect.expand(0.01).contains_rect(canvas), "{source:?} at {ppp} in {width}x{height}: {canvas:?}");
+                        if shown[0] == first {
+                            // Pixel for pixel, on whole pixels.
+                            let px = canvas.size() * ppp;
+                            assert!((px.x - shown[0] as f32).abs() < 0.01 && (px.y - shown[1] as f32).abs() < 0.01, "{px:?} for {shown:?}");
+                            let min = canvas.min * ppp;
+                            assert!((min.x - min.x.round()).abs() < 0.01 && (min.y - min.y.round()).abs() < 0.01, "{min:?}");
+                        }
+                    }
+                }
+            }
+        }
+        // A source smaller than the preview: scaled up to fill it.
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1168.0, 490.0));
+        let (canvas, asked) = preview_canvas(rect, 1.0, Some((640, 360)), Some([640, 360]));
+        assert_eq!((asked, canvas.height()), (871, 490.0));
+    }
+
+    #[test]
+    fn both_combinations_of_an_action_are_registered_once_each() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        i18n::set(Language::English);
+        let mut hotkeys = Hotkeys::default();
+        hotkeys.second.record = Some("F9".into());
+        hotkeys.push_to_talk = Some("F10".into());
+        hotkeys.second.push_to_talk = Some("ControlLeft".into());
+        // Given twice by hand: registered for the first action only.
+        hotkeys.second.pause = Some("Ctrl+Alt+R".into());
+        let (bindings, actions) = hotkey_bindings(&hotkeys);
+        let seen: Vec<(&str, &str)> = bindings.iter().map(|b| (b.id, b.text.as_str())).collect();
+        assert_eq!(
+            seen,
+            [
+                ("record", "Ctrl+Alt+R"),
+                ("record-2", "F9"),
+                ("pause", "Ctrl+Alt+P"),
+                ("push-to-talk", "F10"),
+                ("push-to-talk-2", "ControlLeft"),
+            ]
+        );
+        assert!(matches!(actions[..], [Action::ToggleRecording, Action::ToggleRecording, Action::TogglePause, Action::Talk(0, _), Action::Talk(1, _)]));
+        i18n::set(Language::Spanish);
+    }
+
+    #[test]
+    fn a_second_combination_is_added_and_moves_up_when_the_first_is_cleared() {
+        let _language = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+        let key = |key, pressed| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE };
+        let ctx = egui::Context::default();
+        let mut app = test_app();
+        // + was clicked on the first row: its second combination waits for a key (row 7).
+        app.settings = Some(SettingsDialog { draft: Config::default(), page: SettingsPage::Hotkeys, capturing: Some(7) });
+        settings_pass(&ctx, &mut app, Vec::new());
+        settings_pass(&ctx, &mut app, vec![key(egui::Key::F9, true)]);
+        let dialog = app.settings.as_ref().unwrap();
+        assert_eq!((dialog.draft.hotkeys.record.as_deref(), dialog.draft.hotkeys.second.record.as_deref()), (Some("Ctrl+Alt+R"), Some("F9")));
+        assert_eq!(dialog.capturing, None);
+        // Pause's first combination given to Start / Stop's second: taken from Pause.
+        app.settings.as_mut().unwrap().capturing = Some(7);
+        settings_pass(&ctx, &mut app, Vec::new());
+        let ctrl_alt = egui::Modifiers { alt: true, ctrl: true, ..Default::default() };
+        settings_pass(&ctx, &mut app, vec![egui::Event::Key { key: egui::Key::P, physical_key: None, pressed: true, repeat: false, modifiers: ctrl_alt }]);
+        let hotkeys = &app.settings.as_ref().unwrap().draft.hotkeys;
+        assert_eq!((hotkeys.second.record.as_deref(), hotkeys.pause.as_deref()), (Some("Ctrl+Alt+P"), None));
+        // The first cleared: the second moves up (not on Linux, see `SECONDS_MOVE_UP`).
+        app.settings.as_mut().unwrap().draft.hotkeys.record = None;
+        settings_pass(&ctx, &mut app, Vec::new());
+        let hotkeys = &app.settings.as_ref().unwrap().draft.hotkeys;
+        let wanted = if SECONDS_MOVE_UP { (Some("Ctrl+Alt+P"), None) } else { (None, Some("Ctrl+Alt+P")) };
+        assert_eq!((hotkeys.record.as_deref(), hotkeys.second.record.as_deref()), wanted);
+        // Adding one, then Escape: nothing changes.
+        app.settings.as_mut().unwrap().capturing = Some(13);
+        settings_pass(&ctx, &mut app, Vec::new());
+        settings_pass(&ctx, &mut app, vec![key(egui::Key::Escape, true)]);
+        let dialog = app.settings.as_ref().unwrap();
+        assert_eq!((dialog.capturing, dialog.draft.hotkeys.second.push_to_talk.as_deref()), (None, None));
     }
 
     #[test]

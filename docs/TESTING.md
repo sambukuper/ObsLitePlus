@@ -31,6 +31,8 @@ cargo test --locked
 | `win::capture::a_window_fills_its_screen_only_alone_on_it` | Windows only, skipped where no window can show on top: a window is taken as filling its screen (so the screen is duplicated instead of it) only when its rectangle is exactly the screen's and no other window shows over it there; its own dialog and a click-through overlay over it do not count. Not when another window shows over it, even small and in a corner, nor when it reaches past the screen (into another one, or as a maximized window does), nor minimized, hidden or closed. A full-screen window flashes for a moment. |
 | `win::capture::the_main_screen_comes_first` | Windows only, skipped without a screen: the first source listed is the main screen, the one picked when no source was saved. |
 | `win::capture::a_closed_window_ends_its_capture` | Windows only, skipped where windows cannot be captured: Window Capture runs while its window is open and ends without an error once it is closed, so the window can look for a new one of the same name. |
+| `win::capture::a_preview_shows_the_frame_captured_while_hidden_even_if_no_more_frames_arrive` | Windows only, skipped without a D3D11 device: a blue preview is hidden, the capture gets a single green frame, and the shown preview turns green even though no more frames arrive. |
+| `win::capture::the_executable_of_a_process_is_named` | Windows: the executable name of a process is read with the least access a process can be asked for (so also for a game behind an anti-cheat), and a process that does not exist has none. |
 | `win::mf::hardware_encoders_give_their_memory_back` | Windows, ignored by default (needs a GPU with a hardware H.264 encoder; `cargo test --release -- --ignored`): five rounds of a new D3D device and a hardware encoder on it, 30 frames each, then everything dropped; the process's GPU memory must not grow. |
 | `mp4::a_fragmented_file_becomes_a_regular_one_with_every_sample_in_place` | A fragmented MP4, with fragments laid out as Media Foundation and as GStreamer write them, becomes a regular one in place: one full index at the end, no fragment boxes left, and every sample's bytes, duration, keyframe flag and composition offset read back through the new index. |
 | `mp4::a_file_cut_short_is_repaired_up_to_its_last_whole_fragment` | A file whose writing stopped inside its last fragment's data, or inside that fragment's own index, is refused as a finished file, and repaired into a regular MP4 with the whole fragments before it. |
@@ -55,6 +57,7 @@ cargo test --locked
 | `config::bitrate_scales_with_pixel_rate` | Quality presets scale with resolution and frame rate, within limits. |
 | `config::resolution_scales_down_only_and_keeps_aspect` | Output scaling never upscales and keeps even dimensions and aspect ratio. |
 | `config::missing_fields_fall_back_to_defaults` | An old or partial `settings.json` still loads. |
+| `config::second_hotkeys_are_kept_and_left_out_while_there_are_none` | Second hotkeys are saved and read back, and left out of `settings.json` while there are none; a file from before them, with only some hotkeys, keeps the defaults of the others and has no second ones; a second one without a first (a hand edit) becomes the first when the file is read, except on Linux; second ones that cannot be read (`null`, a number for a combination, a text) are lost without the first ones. |
 | `config::a_failed_save_does_not_forget_the_recording_before_a_retry` / `config::a_failed_save_retries_clearing_a_repaired_recording` / `config::a_failed_save_does_not_replace_a_newer_recording_from_another_instance` | A failed settings write can be retried without losing a new recording to repair or restoring one already repaired; adopting another instance's recording after a failed save still preserves its later recording. |
 | `config::settings_saved_with_a_utf8_bom_still_load` | A `settings.json` saved with a UTF-8 BOM (e.g. by Windows PowerShell) still loads. |
 | `config::an_unreadable_settings_file_is_kept_aside` | A `settings.json` that no longer reads as settings (a hand edit gone wrong) is renamed `settings.json.bad` and the defaults are used, instead of the defaults being saved over it. |
@@ -62,6 +65,7 @@ cargo test --locked
 | `config::exporting_to_a_folder_that_cannot_be_written_says_so` | An export that cannot be written returns an error, shown in the status bar, instead of failing silently. |
 | `config::exporting_through_a_path_alias_preserves_the_recording_to_repair` | Exporting over the settings through a path alias (`..` or different filename case on Windows) preserves even another instance's newer recording to repair; a separate backup still excludes it. |
 | `config::exporting_over_the_settings_in_use_reports_failure_and_keeps_recovery_state` | An export over the current settings reports a failed write, keeps the previous file, and preserves the recording to repair on a successful retry. |
+| `app::applying_settings_reports_a_failed_write_and_the_new_choice_can_be_saved_later` | Applying Settings reports a blocked write in the status bar. The old file stays readable and the new choice is saved on a background retry after the file becomes writable, which also clears the error. |
 | `config::settings_edited_by_hand_stay_within_limits` | Values from the file are brought within limits: replay length 5–600 s, 1–240 fps, a preview of 1–30 fps, volumes 0–2 (silence to +12 dB), and an absolute recordings folder (else the default). |
 | `app::a_chosen_device_that_is_not_connected_stays_chosen` | A chosen audio device that is not connected stays in the settings; the default device is used until it is back, then it is used again. |
 | `app::mute_silences_regardless_of_volume` | Mute wins over any volume. |
@@ -84,8 +88,12 @@ cargo test --locked
 | `hotkeys::keys_that_would_break_typing_are_rejected` | A hotkey needs Ctrl or Alt unless it is an F-key. |
 | `hotkeys::a_modifier_alone_is_not_a_hotkey` | Pressing Ctrl or Alt alone does not end hotkey capture. |
 | `win::hotkeys::text_round_trips_to_a_registrable_hotkey` | Windows only: "Ctrl+Alt+R" in the settings becomes the right registered hotkey. |
-| `win::hotkeys::right_alt_and_right_ctrl_can_be_hotkeys_alone` | Windows only: Right Alt and Right Ctrl, and no other key, can be a hotkey alone, and are watched by their scan code. |
-| `win::hotkeys::a_key_alone_goes_down_once_and_up_once` | Windows only: a key watched alone is pressed once while Windows repeats it and let go once; AltGr's own left Ctrl and a left Alt are not taken for it. |
+| `win::hotkeys::ctrl_alt_shift_and_caps_lock_can_be_hotkeys_alone` | Windows only: Ctrl, Alt and Shift on either side and Caps Lock, and no other key, can be a hotkey alone, and are watched by their scan code and E0 flag. |
+| `win::hotkeys::a_key_alone_goes_down_once_and_up_once` | Windows only: a key watched alone is pressed once while Windows repeats it and let go once; a left Ctrl (which then does not wait) and a left Alt are not taken for Right Alt. |
+| `win::hotkeys::the_left_and_right_keys_are_told_apart` | Windows only: Right Ctrl, Left Shift and Caps Lock watched alone are not taken for Left Ctrl, Pause (E1), the Shift the grey arrows and editing keys send (E0) or Right Shift. |
+| `win::hotkeys::a_left_ctrl_press_waits_for_the_next_key_or_the_wait_to_end` | Windows only: a watched left Ctrl press is passed on when the AltGr wait ends or another key comes (before it, also before Pause or its own quick release); a repeated press and a release never wait. |
+| `win::hotkeys::another_key_held_down_is_seen` | Run by hand (`cargo test another_key_held_down_is_seen -- --ignored`), as it presses keys: with Left Shift down Windows reports no other key down, with F24 also down it reports one, and none once F24 is let go (the input mode keys of Japanese and Korean keyboards, which can stay down for Windows, are not asked about). |
+| `win::hotkeys::the_left_ctrl_of_altgr_is_not_a_left_ctrl` | Windows only: a left Ctrl press followed by a right Alt press within the wait is AltGr's and is dropped with its release, or taken back when the right Alt came after the wait; a left Ctrl before a left Alt, a later right Alt or a right Alt let go is a left Ctrl; a release is never held back; AltGr held keeps being AltGr; a lost AltGr release does not swallow the next left Ctrl release. |
 | `win::hotkeys::a_key_alone_let_go_out_of_sight_is_let_go` | Windows only: a key watched alone that Windows says is up, although its release never came (let go on a UAC prompt or Ctrl+Alt+Del), is let go, but only once Windows has said it is down (some layouts give the key another code), and its next press counts. |
 | `win::hotkeys::invalid_text_is_rejected` | Windows only: malformed hotkeys in the settings are ignored. |
 | `capture::bgra_rows_with_padding_become_packed_rgba` | Screenshot read-back handles padded GPU rows. |
@@ -123,15 +131,26 @@ cargo test --locked
 | `app::a_requested_update_check_reuses_a_pending_check_and_shows_a_skipped_release` / `app::a_requested_update_check_reports_success_failure_and_a_stopped_worker` | An explicit check reuses an in-flight request, shows a skipped release without changing preferences, reports up-to-date and error outcomes, and releases the pending state even if the worker stops; automatic errors stay quiet. |
 | `app::a_new_release_opens_the_dialog_unless_skipped` | A newer release opens the update dialog unless the user chose not to be reminded of that version; the status-bar link shows either way. |
 | `app::update_dialog_buttons_stay_inside_it_in_every_language` | In every language, with and without *Update now* and after a long download error, nothing in the update dialog starts left of its title or ends beyond its maximum width (440 points): the buttons fit and long texts wrap; *Update now* is drawn only when the release has an installer for this copy, and not after a failure. |
+| `app::the_settings_dialog_keeps_its_width_on_every_page_in_every_language` | In every language, the Settings dialog is as wide on every page as on General, also while a hotkey row or a second combination being added waits for a key, and no text in it is cut short. |
+| `app::the_preview_keeps_one_size_and_is_drawn_pixel_for_pixel` | For 1920×1080, 2560×1440, 1366×768 and 1280×1024 sources at screen scales 1, 1.25 and 1.5 in preview areas 300 to 700 points high: the width asked for the preview is the same once its picture comes, the picture fits the area, and one as wide as asked is drawn pixel for pixel on whole pixels; a source smaller than the preview is scaled up to fill it. With the shape taken from the picture first (as before), it fails. |
+| `app::the_window_place_is_kept_while_shown_normally_and_not_while_minimized` | With a 1.5 screen scale, the window's place is kept in desktop pixels (Windows only) and its size in points while it is shown normally; maximized, the place and size to restore to stay and it is marked maximized; minimized, nothing changes. |
 | `app::an_update_check_answering_during_a_download_keeps_the_release_being_installed` | A check that answers while an update downloads leaves the release being installed and its dialog as they are. |
 | `app::a_failed_update_download_is_told` | A failed download or a SHA-256 mismatch is shown in the dialog, with the reason. |
-| `app::push_to_talk_acts_on_press_and_release_the_others_on_press` | The push-to-talk hotkey acts when pressed and when let go; every other hotkey only when pressed, so letting go of Start / Stop does not stop what it started. |
-| `app::push_to_talk_lets_the_mic_through_only_while_held` | With push-to-talk set, the running Mic/Aux input gets its volume only while the hotkey is held, and a restarted one starts with the same; a muted Mic/Aux stays muted while it is held; with the hotkeys let go (Settings open) it is heard again, and push-to-talk starts again with its hotkey up. |
-| `app::push_to_talk_that_cannot_be_registered_does_not_silence_the_mic` | A push-to-talk hotkey that another application holds, or set where global hotkeys are unavailable, does not leave Mic/Aux silent for good. |
-| `app::right_alt_alone_is_taken_only_for_push_to_talk` | In Settings, Right Alt pressed and let go by itself is taken for push-to-talk and for no other hotkey, which keeps waiting for a combination. |
+| `app::a_hotkey_that_starts_or_stops_something_says_so` | A hotkey that starts or stops the recording or the replay buffer gets the matching notice (with a red dot when something started); one that changes neither (a pause, a screenshot, a start that failed) gets none. |
+| `win::sys::the_notice_dot_is_round_with_a_smoothed_edge` | The notice's dot, at 10, 15 and 20 pixels, is the same mirrored and turned; its middle is the full colour and its corners the background; only the pixels within one of the edge are mixed, and its area is within 3% of a circle's. |
+| `app::push_to_talk_acts_on_press_and_release_the_others_on_press` | Each push-to-talk hotkey (first or second combination) acts when pressed and when let go; every other hotkey only when pressed, so letting go of Start / Stop does not stop what it started. |
+| `app::push_to_talk_lets_the_mic_through_only_while_held` | With push-to-talk set, the running Mic/Aux input gets its volume only while the hotkey is held, and a restarted one starts with the same; with both combinations held, letting go of one keeps it heard; a muted Mic/Aux stays muted while it is held; with the hotkeys let go (Settings open) it is heard again, and push-to-talk starts again with its hotkey up. |
+| `app::push_to_talk_that_cannot_be_registered_does_not_silence_the_mic` | A push-to-talk hotkey that another application holds (both, when there are two), one that is another action's combination, or one set where global hotkeys are unavailable, does not leave Mic/Aux silent for good; only the registered ones are counted when the desktop leaves them without a key. |
+| `app::both_combinations_of_an_action_are_registered_once_each` | The first and second combinations are registered with their own ids and names ("(2)" after the second), push-to-talk's as its first and second, and a combination given twice only once, for the first action that has it. |
+| `app::a_second_combination_is_added_and_moves_up_when_the_first_is_cleared` | In Settings, a second combination waiting for a key is set by it, takes it from another action that had it, moves up when the first is cleared (not on Linux, where the desktop keeps the shortcut under the second one's id), and is not added when Escape is pressed. |
+| `app::a_key_alone_is_one_let_go_with_no_other_pressed_since_the_wait_began` | In Settings, letting go of Shift after a refused Shift+T sets nothing; AltGr whose made-up Left Ctrl is let go first is taken as Right Alt (on Windows); a key held before the wait began and let go during it sets nothing, even after it repeated, and pressed and let go again it is taken; a refused key let go before, or the window left with Alt down (Alt+Tab, with the release that comes with leaving), does not keep a key alone from being taken afterwards, nor is that Alt taken; Ctrl+C (egui's Copy) with Ctrl let go first, and Ctrl+V with nothing to paste (only V let go is told) with V let go first, are not Ctrl alone, nor is Ctrl+V with Ctrl let go just before V in the same frame (with Ctrl let go well before, Windows is asked whether a key is still down, which the tests leave out); Ctrl alone followed by T pressed and let go in the same frame is Ctrl alone; Shift+1 with Shift let go first (the key goes down as "!" and up as "1"), twice, is not Shift alone and does not keep Ctrl alone from being taken after it. |
+| `app::a_key_alone_is_taken_only_for_push_to_talk` | In Settings, Right Alt, Left Ctrl or Caps Lock pressed and let go by itself is taken for push-to-talk (on Windows) and for no other hotkey, which keeps waiting for a combination. |
+
 | `app::hotkeys_stay_registered_while_settings_are_locked` | With Settings open the global hotkeys are let go, except while a recording or the replay buffer runs (every setting is locked then), so Stop and Pause still work. |
 | `app::ok_in_settings_applies_the_preview_rate` | Preview FPS is 5 by default; OK with a new rate keeps it and restarts the preview, and OK with the rate unchanged does not. |
 | `capture::a_preview_picture_is_due_half_a_capture_frame_early` | A frame up to half a capture frame early still makes the preview picture, so the preview keeps its rate when frames come at that rate or at 60 a second, but not on every frame at 60. |
+| `capture::a_late_frame_does_not_push_the_preview_clock_back` | A frame that comes after a preview picture was due makes the picture, and the next one is due one preview interval after the one that was due, not after the late frame, so late frames do not lower the preview rate. |
+| `capture::a_preview_resuming_after_a_stall_does_not_try_to_catch_up` | After frames stopped for longer than a preview interval, the next frame starts a new schedule instead of making several pictures to catch up. |
 | `app::ok_in_settings_keeps_a_microphone_mute_changed_since_it_opened` | A mute hotkey after the settings draft was taken stays in effect when OK applies the edited preferences. |
 | `app::a_failed_background_save_is_retried_without_another_edit` | A failed background settings write leaves the old file intact and is retried after the obstruction is removed, without another slider change. |
 | `capture::a_region_that_no_longer_fits_is_refused_not_dropped` | A region that no longer fits the source (a window made smaller) is an error instead of the whole source being recorded. |
@@ -838,3 +857,163 @@ encoding on its Intel GPU (Quick Sync):
 | Automated tests and clippy | 170 passed (three ignored) on Windows; clippy clean; CI green on Windows |
 
 Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards.
+
+2026-12-06, the Windows preview on its own clock (#205), measured by the contributor on Windows 11:
+an optimized diagnostic build recorded a moving test window at 60 fps
+with audio off. Each pair alternated the existing scheduler and a scheduler that advances
+the next preview deadline from the previous deadline. The capture source and recording
+settings were held constant.
+
+| Preview setting | Pairs | UI texture updates/s before | UI texture updates/s after |
+| --- | ---: | ---: | ---: |
+| 5 fps | 2 | 4.79–4.90 | 5.00 |
+| 15 fps | 3 | 13.43–13.91 | 14.98–15.01 |
+| 30 fps | 3 | 24.46–24.56 | 29.06–29.30 |
+
+The input to the preview averaged 36.6–38.4 frames/s across the runs. The preview still
+depends on when that input arrives. Its longest observed gaps were 105 ms before and
+109 ms after at 15 fps, and 76 ms before and 78 ms after at 30 fps. These are UI texture
+updates. Physical screen presentation was outside this measurement.
+
+All 16 recordings decoded at 1002×564 with frame timestamps 16.667 ms apart to three
+decimal places, and none had a black interval at the detection threshold. A general
+freeze detector flagged three clips. Tracking the moving circle in those decoded clips
+found a longest stationary span of 50 ms in each.
+
+2026-12-06, file pickers owned by the Obs Lite window (#204), checked by the contributor on Windows
+11. Open **Settings → Output → Browse** and **File → Export Settings**. Switch away and back while
+each dialog is open. The dialog should stay above Obs Lite whenever Obs Lite is active. Close the
+picker once with Cancel and once by selecting a local folder with spaces or accented characters.
+Check that focus returns to Obs Lite and that only the selection updates the draft.
+
+An optimized diagnostic build alternated the owner handle off and on for four folder-picker runs per
+mode. With no owner, the main window stayed enabled while the picker blocked its UI. With the owner
+set, the picker belonged to Obs Lite and Windows disabled the main window until dismissal.
+Cancelling to the first app redraw took 350–380 ms without the owner and 112–119 ms with it. Time to
+first visibility overlapped (262–313 ms and 278–296 ms, respectively). The export dialog also took
+ownership and re-enabled the app on Cancel. The owned picker returned a selection from a test folder
+containing spaces and an accent.
+
+2026-12-06, a still preview shown again (#206), checked by the contributor on Windows 11 with a
+15 fps preview and a test window that turns from blue to green and then stays still while the
+preview is off. In three alternating pairs during 60 fps recordings, the old code still showed
+blue two seconds after the preview was turned on again; with the change it turned green every
+time, and also when not recording. The six recordings decoded at 1002×564 with frame
+timestamps 16.667 ms apart and the same blue-to-green change.
+
+2026-12-07, a game behind an anti-cheat in the application audio list, Windows 11, the owner's PC,
+with Steam and *Rob Run* (started through Steam's `start_protected_game.exe`) open:
+
+| Check | Result |
+|---|---|
+| Audio applications before the change | brave.exe, steamwebhelper.exe, VSCodium.exe: *Rob Run* missing (reading its modules is refused) |
+| Audio applications after it | brave.exe, ROB RUN.exe, steamwebhelper.exe, VSCodium.exe |
+| Window Capture list | "ROB RUN — ROB RUN.exe" instead of "ROB RUN — " |
+| 3 s of process loopback from `ROB RUN.exe` while it played music, and from `steamwebhelper.exe` | Peak 0.0375 (the game's sound), against 0.0000 (silence, what the owner got by picking Steam) |
+| Automated tests and clippy | 175 passed (three ignored) on Windows; clippy clean |
+
+2026-12-07, the window opening where it was, Windows 11, the same PC (one 1920×1080 screen at
+100 %), release builds, a portable copy with its own `settings.json`, the window moved and sized
+from outside and closed with a close message as the title bar's button does:
+
+| Check | Result |
+|---|---|
+| Moved to (300, 150) at 1000×700, closed, opened again | At (300, 150), 1000×700; saved `{"position":[300,150],"size":[984.0,661.0],"maximized":false}` |
+| Maximized, closed, opened again | Maximized; restored down it goes back to (300, 150), 1000×700 |
+| Minimized, closed, opened again | Shown normally at the place it had before being minimized |
+| Saved place moved by hand to (5000, 5000), off every screen | Opens where Windows puts a new window, (182, 182), and that place is saved |
+| Executable | 8,282,112 bytes (`main`: 8,269,824). eframe's own `persistence` feature would have added 600,576 bytes and three crates |
+| Automated tests and clippy | 177 passed (three ignored) on Windows; clippy clean |
+
+Not verified: two screens with different scales (the window is moved in desktop pixels while
+hidden, as eframe does, and winit keeps its size in points when it lands on another scale), and
+Linux outside CI.
+
+2026-12-07, push-to-talk on any Ctrl, Alt, Shift or Caps Lock alone, Windows 11, the owner's PC
+with a Spanish keyboard layout (AltGr), release build. The real key listener watched Left Ctrl,
+Caps Lock, Left Shift and Right Alt at once, and keys were sent by scan code with `SendInput`.
+The AltGr checks were run with no keyboard hook, and again while another thread of the test had
+a low-level keyboard hook (`WH_KEYBOARD_LL`, as Discord or AutoHotkey install) that answered at
+once, then one that took 60 ms per key:
+
+| Check | Result |
+|---|---|
+| AltGr pressed and let go | Right Alt down and up; no Left Ctrl (Windows sent its extra Ctrl with Right Alt's code). Same with both hooks |
+| Left Ctrl pressed | Passed on after 36 ms with no hook, 48 ms with the quick hook, 101 ms with the 60 ms hook (the AltGr wait) |
+| A left Ctrl and a right Alt sent together with the same time, as AltGr comes from some keyboards | No hook and quick hook: only Right Alt. 60 ms hook: Left Ctrl passed on, then taken back when the right Alt came |
+| Left Ctrl held, Right Alt 40 ms later, Left Ctrl let go, Right Alt 5 ms after it | Left Ctrl down and up, Right Alt down and up, with and without the hooks |
+| Left Ctrl, then Right Alt 80 ms later, let go in reverse | Both keys down and up, with and without the hooks |
+| Pause (E1 1D 45), Right Ctrl, Right Shift | Nothing |
+| Left Ctrl then Pause at once | Left Ctrl down and up |
+| Left Shift held, its press repeated | One press, then one release |
+| Caps Lock pressed twice | Two presses and releases; capitals off before and after |
+| Executable | 8,283,136 bytes (`main`: 8,282,112) |
+| Automated tests and clippy | 180 passed (three ignored) on Windows; clippy clean |
+
+Not verified: a physical AltGr key (the owner's hand test), and a key let go on another desktop
+(UAC) with each new key.
+
+2026-12-07, a second combination for every hotkey, Windows 11, the owner's PC, release build:
+
+| Check | Result |
+|---|---|
+| Real registration of Start / Stop Recording on F13 and F14, and push-to-talk on F15 and Right Shift alone, keys sent with `SendInput` | All four registered; F13 and F14 each toggled the recording, F15 and Right Shift each turned push-to-talk on and off as its first and second combination |
+| Settings › Hotkeys in English with two combinations for Start / Stop Recording and push-to-talk, and in French while a second one for Pause waits for a key | + beside the actions with one combination, the second rows under the first, the fields lined up, and the dialog as wide as on its other pages |
+| Executable | 8,307,200 bytes (`main`: 8,283,136) |
+| Automated tests and clippy | 183 passed (three ignored) on Windows; clippy clean |
+
+Not verified: the Linux desktop portal with two shortcuts for one action (outside CI).
+
+2026-12-07, the notice of a hotkey that starts or stops a recording, Windows 11, the owner's PC
+(1920×1080), release build, a portable copy with *Show notifications* on, Start / Stop Recording on
+F13 and Take Screenshot on F14, keys sent with `keybd_event`:
+
+| Check | Result |
+|---|---|
+| F13 pressed with another window in front | Recording started; 0.6 s later a window of class `ObsLiteFlash` was shown with display affinity 17 (`WDA_EXCLUDEFROMCAPTURE`); 2.4 s later it was gone |
+| A screen copy (GDI) and the app's own screenshot through Display Capture, 0.6 s after F13 | No trace of the notice: none of its red dot's pixels at the top centre |
+| The same with a test build that leaves the notice capturable | The notice in both, at the top centre: a rounded dark box with a red dot and "Recording started" (51 red pixels) |
+| With a recording running and Start / Stop Replay Buffer on F15, F15 pressed twice in a row, five times | 0.4 s later each time exactly one `ObsLiteFlash` window, the newer notice; gone 2.6 s later |
+| Executable | 8,327,168 bytes (`main`: 8,320,000) |
+| Automated tests and clippy | 185 passed (four ignored) on Windows; clippy clean |
+
+Not verified: a second screen, other display scales, and a game in exclusive full screen (where
+nothing can be drawn over it, as for any notification).
+
+2026-12-07, the preview's size, Windows 11, the owner's PC (1920×1080 screen, scale 1), release
+build with the preview's sizes written to a file, a portable copy with Display Capture and the
+preview at 30 a second, 8 s each:
+
+| Check | Result |
+|---|---|
+| Before (main) | Every other picture 873×491 and 871×489, drawn 872.78 and 871.22 points wide in a 1168×490 area: never pixel for pixel |
+| After | Every picture 871×489, drawn at 871×489 points on whole pixels (155, 37) |
+
+2026-12-07, the notice's dot, Windows 11, the owner's PC (1920×1080, scale 1), release build, a
+test build that leaves the notice capturable, Start / Stop Recording on F13:
+
+| Check | Result |
+|---|---|
+| Before (`main`), the dot enlarged 16 times | Drawn with GDI's `Ellipse`: a jagged edge, with corners that stick out |
+| After, the dot enlarged 16 times | A round dot, 10 pixels across, the same on all four sides, with a smoothed edge; its corners are exactly the box's colour, so no square shows around it |
+| Executable | 8,328,704 bytes (`main`: 8,327,168) |
+| Automated tests and clippy | 186 passed (four ignored) on Windows; clippy clean |
+
+Not verified: other display scales on a real screen (the test covers 15 and 20 pixels).
+
+2026-12-07, release 0.9.9, Windows 11 (the release build of that branch), same PC as release 0.9.8,
+encoding on its Intel GPU (Quick Sync):
+
+| Step | Result |
+|---|---|
+| Self-test 8 s 1080p60, 3 runs | Quick Sync; 471, 471 and 472 frames encoded, 0 lagged |
+| Self-test 6 s with pause, 720p, `replay`, `preview`, `shot` and `webcam` | 1280×720, 397 frames, 0 lagged; replay saved; 33 preview pictures, the last 640×360; a 1920×1080 screenshot |
+| Window open, preview on (5 fps), then recording 1080p60 from the window with a square moving and changing colour every 16 ms, 15 s each, 3 runs each alternating with the published 0.9.8 portable copy | Idle: 0.9.8 9.6 / 7.8 / 11.5 % of one core, 0.9.9 7.9 / 11.2 / 11.4 %; 98–99 MB private for both. Recording: 0.9.8 21.3 / 20.3 / 18.0 %, 0.9.9 21.7 / 20.7 / 24.2 %; 271 MB private for both. The same within the noise |
+| The same with Preview FPS at 30 | Idle: 0.9.8 22.7 / 23.7 / 25.6 %, 0.9.9 25.3 / 27.9 / 28.9 %; 102–104 MB private for both. Recording: 0.9.8 28.4 / 30.4 / 32.7 %, 0.9.9 35.8 / 36.9 / 31.8 %; 275 MB private for both. 0.9.9 keeps the rate it is set to (29 pictures a second instead of about 24, as measured for the Preview FPS fix in this release), and each picture costs about the same in both: about 0.7 % of a core above the 5 fps figure |
+| Hand test by the owner | The two combinations of a hotkey, keys alone for push-to-talk, the notice of a hotkey, the window's place, the new look and icon; the preview and the notice's dot again after their fixes |
+| Executable | 8,329,216 bytes (0.9.8 as published: 8,265,216) |
+| Automated tests and clippy | 187 passed (four ignored) on Windows; clippy clean |
+
+Not verified for this release: Windows 10, a 60 Hz screen and other graphics cards, a second
+screen or other display scales, and *Update now* from 0.9.8 to 0.9.9 (only possible once 0.9.9 is published).
+

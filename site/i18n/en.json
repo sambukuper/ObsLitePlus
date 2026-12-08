@@ -79,6 +79,7 @@
   "why4_p": "No streaming, scenes or plugins to load. What it leaves out is what keeps it small, and what makes it simple to use.",
   "cmp_title": "ObsLitePlus vs OBS Studio",
   "tbl_caption": "What ObsLitePlus and OBS Studio can do",
+
   "tbl_feature": "Feature",
   "tbl_record": "Record the screen or a window, with desktop audio and microphone",
   "tbl_hw": "Hardware encoding (NVENC, Quick Sync, AMF)",
@@ -127,7 +128,7 @@
   "f8_t": "Noise suppression",
   "f8_p": "Removes fan hum and keyboard clatter from the microphone, with the same filter OBS Studio offers.",
   "f9_t": "Global hotkeys",
-  "f9_p": "Start, stop, pause, save a replay, take a screenshot, mute the mic or hold a key to talk (push-to-talk), from inside any game or app.",
+  "f9_p": "Start, stop, pause, save a replay, take a screenshot, mute the mic or hold a key to talk (push-to-talk), from inside any game or app. Each hotkey can have two key combinations.",
   "f10_tag": "No gaps",
   "f10_t": "Pause and resume",
   "f10_p": "Paused time never reaches the file, in video or in audio.",
