@@ -1,6 +1,7 @@
 //! Chinese (Traditional).
 
 pub const TEXT: &[(&str, &str)] = &[
+    ("Could not save the settings: {}", "無法儲存設定：{}"),
     ("Check for updates…", "檢查更新…"),
     ("Checking for updates…", "正在檢查更新…"),
     ("ObsLitePlus is up to date.", "ObsLitePlus 已是最新版本。"),
@@ -92,6 +93,10 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Saving…", "正在儲存…"),
     ("Stop Replay Buffer", "停止重播緩衝"),
     ("Start Replay Buffer", "開始重播緩衝"),
+    ("Recording started", "已開始錄影"),
+    ("Recording stopped", "已停止錄影"),
+    ("Replay buffer started", "已開始重播緩衝"),
+    ("Replay buffer stopped", "已停止重播緩衝"),
     ("Keeps the last {} s in memory, to save whenever you want. {}", "在記憶體中保留最近 {} 秒，隨時可以儲存。{}"),
     ("Show in folder", "在資料夾中顯示"),
     ("New version {} available", "有新版本 {}"),
@@ -154,6 +159,7 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Press a combination…", "請按下組合鍵…"),
     ("(none)", "（無）"),
     ("Clear", "清除"),
+    ("Add another combination", "新增另一個組合鍵"),
     ("Replay buffer stopped: {}", "重播緩衝已停止：{}"),
     ("Capture stopped: {}; saving…", "擷取已停止：{}；正在儲存…"),
     ("Capture stopped: {}; replay buffer stopped.", "擷取已停止：{}；重播緩衝已停止。"),

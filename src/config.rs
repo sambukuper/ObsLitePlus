@@ -163,6 +163,11 @@ pub struct Hotkeys {
     pub push_to_talk: Option<String>,
     pub replay: Option<String>,
     pub save_replay: Option<String>,
+    /// A second combination for any action ("+" in Settings). Left out of the file while there
+    /// is none; versions before it ignore it. One that cannot be read (a hand edit, another
+    /// version's shape) loses only the second combinations, not the first ones with it.
+    #[serde(skip_serializing_if = "SecondHotkeys::is_empty", deserialize_with = "second_or_none")]
+    pub second: SecondHotkeys,
 }
 
 impl Default for Hotkeys {
@@ -175,12 +180,102 @@ impl Default for Hotkeys {
             push_to_talk: None,
             replay: None,
             save_replay: None,
+            second: SecondHotkeys::default(),
         }
+    }
+}
+
+/// Each action's second combination; none by default.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SecondHotkeys {
+    pub record: Option<String>,
+    pub pause: Option<String>,
+    pub screenshot: Option<String>,
+    pub mute_mic: Option<String>,
+    pub push_to_talk: Option<String>,
+    pub replay: Option<String>,
+    pub save_replay: Option<String>,
+}
+
+impl SecondHotkeys {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// How many actions have hotkeys.
+pub const HOTKEY_ACTIONS: usize = 7;
+
+/// Whether a second combination takes the place of a first one that was cleared. Not on Linux:
+/// the desktop keeps each shortcut's key under its id, the second one's under its own, so moved
+/// up it would be offered under the first one's id, which still has the key that was cleared.
+pub const SECONDS_MOVE_UP: bool = !cfg!(target_os = "linux");
+
+/// `second` as read, or none if it cannot be read.
+fn second_or_none<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SecondHotkeys, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+impl Hotkeys {
+    /// Each action's first and second combination, in the order Settings lists them: Start / Stop
+    /// Recording, Pause / Resume, the replay buffer, Save Replay, Screenshot, Mute and
+    /// push-to-talk.
+    pub fn slots(&self) -> [[&Option<String>; 2]; HOTKEY_ACTIONS] {
+        let s = &self.second;
+        [
+            [&self.record, &s.record],
+            [&self.pause, &s.pause],
+            [&self.replay, &s.replay],
+            [&self.save_replay, &s.save_replay],
+            [&self.screenshot, &s.screenshot],
+            [&self.mute_mic, &s.mute_mic],
+            [&self.push_to_talk, &s.push_to_talk],
+        ]
+    }
+
+    /// Moves each second combination whose first is unset into its place, so that an action
+    /// never has only a second one: Settings does so as the first is cleared, but not while the
+    /// second waits for a key, and a hand edit can do it too. Not on Linux (`SECONDS_MOVE_UP`).
+    pub fn move_seconds_up(&mut self) {
+        if !SECONDS_MOVE_UP {
+            return;
+        }
+        for [first, second] in self.slots_mut() {
+            if first.is_none() {
+                *first = second.take();
+            }
+        }
+    }
+
+    pub fn slots_mut(&mut self) -> [[&mut Option<String>; 2]; HOTKEY_ACTIONS] {
+        let s = &mut self.second;
+        [
+            [&mut self.record, &mut s.record],
+            [&mut self.pause, &mut s.pause],
+            [&mut self.replay, &mut s.replay],
+            [&mut self.save_replay, &mut s.save_replay],
+            [&mut self.screenshot, &mut s.screenshot],
+            [&mut self.mute_mic, &mut s.mute_mic],
+            [&mut self.push_to_talk, &mut s.push_to_talk],
+        ]
     }
 }
 
 /// The volume sliders' top: 1 is 100 % (0 dB) and the gain is the square, so 2 is +12 dB.
 pub const MAX_VOLUME: f32 = 2.0;
+
+/// Where the main window was and how big when Obs Lite last closed.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    /// Top-left corner of the window's frame on the desktop, in pixels. Only Windows places a
+    /// window itself; on Linux the desktop does.
+    pub position: Option<[i32; 2]>,
+    /// The size inside the frame, in points, when neither maximized nor minimized.
+    pub size: [f32; 2],
+    pub maximized: bool,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -233,6 +328,8 @@ pub struct Config {
     pub hotkeys: Hotkeys,
     /// Seconds the replay buffer keeps.
     pub replay_seconds: u32,
+    /// Saved when ObsLitePlus closes, so the window opens again where it was.
+    pub window: Option<WindowPlace>,
     /// The last recording started, repaired at start-up in case obs-lite-plus stopped while writing it.
     pub last_recording: Option<PathBuf>,
     /// `last_recording` as this obs-lite-plus last read or wrote it (see `save_to`).
@@ -275,6 +372,7 @@ impl Default for Config {
             camera: None,
             hotkeys: Hotkeys::default(),
             replay_seconds: 20,
+            window: None,
             last_recording: None,
             last_recording_on_disk: None,
         }
@@ -359,6 +457,7 @@ impl Config {
     /// Settings edited by hand brought within limits: a replay buffer of a day would fill
     /// the memory, and a relative folder would put recordings wherever obs-lite-plus was started from.
     fn within_range(mut self) -> Self {
+        self.hotkeys.move_seconds_up();
         self.replay_seconds = self.replay_seconds.clamp(5, 600);
         self.fps = self.fps.clamp(1, 240);
         self.preview_fps = self.preview_fps.clamp(1, 30);
@@ -385,9 +484,10 @@ impl Config {
         serde_json::from_value(serde_json::Value::Object(readable.collect())).ok()
     }
 
-    /// Whether the settings reached disk; a failed background save can be retried.
-    pub fn save(&mut self) -> bool {
-        path().is_some_and(|p| self.save_to(p).is_ok())
+    /// Writes the settings; on failure the old file stays whole and a background save can retry.
+    pub fn save(&mut self) -> std::io::Result<()> {
+        let path = path().ok_or_else(|| std::io::Error::other("settings path unavailable"))?;
+        self.save_to(path)
     }
 
     /// Another obs-lite-plus may run with the same settings and have started a recording since this
@@ -763,5 +863,32 @@ mod tests {
         let c = Config::parse(json).expect("every setting was lost");
         assert_eq!((c.fps, c.resolution, c.cursor), (30, Resolution::Native, true));
         assert_eq!(c.last_recording, Some(PathBuf::from("cut.mp4")), "the recording to repair");
+    }
+
+    #[test]
+    fn second_hotkeys_are_kept_and_left_out_while_there_are_none() {
+        let json = serde_json::to_string(&Config::default()).unwrap();
+        assert!(!json.contains("\"second\""), "nothing for older versions to stumble on");
+        // A file from before second hotkeys, with only some of the first ones.
+        let c = Config::parse(r#"{"hotkeys": {"pause": null, "screenshot": "F9"}}"#).unwrap();
+        assert_eq!((c.hotkeys.record.as_deref(), c.hotkeys.pause.as_deref(), c.hotkeys.screenshot.as_deref()), (Some("Ctrl+Alt+R"), None, Some("F9")));
+        assert_eq!(c.hotkeys.second, SecondHotkeys::default());
+        let mut c = Config::default();
+        c.hotkeys.second.push_to_talk = Some("ControlLeft".into());
+        let json = serde_json::to_string(&c).unwrap();
+        let back = Config::parse(&json).unwrap();
+        assert_eq!(back.hotkeys, c.hotkeys);
+        assert_eq!(back.hotkeys.slots()[6], [&None, &Some("ControlLeft".to_owned())], "push-to-talk is the last action");
+        // Only a second one (written by hand): it becomes the first when the file is read,
+        // except on Linux, where the desktop keeps it under the second one's id.
+        let c = Config::parse(r#"{"hotkeys": {"record": null, "second": {"record": "F9"}}}"#).unwrap().within_range();
+        let wanted = if SECONDS_MOVE_UP { (Some("F9"), None) } else { (None, Some("F9")) };
+        assert_eq!((c.hotkeys.record.as_deref(), c.hotkeys.second.record.as_deref()), wanted);
+        // Second combinations that cannot be read lose only themselves.
+        for second in ["null", r#"{"record": 5}"#, r#""F9""#] {
+            let c = Config::parse(&format!(r#"{{"hotkeys": {{"record": "F9", "push_to_talk": "F10", "second": {second}}}}}"#)).unwrap();
+            assert_eq!((c.hotkeys.record.as_deref(), c.hotkeys.push_to_talk.as_deref()), (Some("F9"), Some("F10")), "{second}");
+            assert_eq!(c.hotkeys.second, SecondHotkeys::default());
+        }
     }
 }

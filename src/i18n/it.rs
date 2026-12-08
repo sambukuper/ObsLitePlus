@@ -1,6 +1,7 @@
 //! Italian.
 
 pub const TEXT: &[(&str, &str)] = &[
+    ("Could not save the settings: {}", "Impossibile salvare le impostazioni: {}"),
     ("Check for updates…", "Controlla aggiornamenti…"),
     ("Checking for updates…", "Ricerca aggiornamenti…"),
     ("ObsLitePlus is up to date.", "ObsLitePlus è aggiornato."),
@@ -101,6 +102,10 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Saving…", "Salvataggio…"),
     ("Stop Replay Buffer", "Ferma buffer di replay"),
     ("Start Replay Buffer", "Avvia buffer di replay"),
+    ("Recording started", "Registrazione avviata"),
+    ("Recording stopped", "Registrazione fermata"),
+    ("Replay buffer started", "Buffer di replay avviato"),
+    ("Replay buffer stopped", "Buffer di replay fermato"),
     (
         "Keeps the last {} s in memory, to save whenever you want. {}",
         "Tiene in memoria gli ultimi {} s, per salvarli quando vuoi. {}",
@@ -172,6 +177,7 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Press a combination…", "Premi una combinazione…"),
     ("(none)", "(nessuna)"),
     ("Clear", "Rimuovi"),
+    ("Add another combination", "Aggiungi un'altra combinazione"),
     ("Replay buffer stopped: {}", "Buffer di replay fermato: {}"),
     ("Capture stopped: {}; saving…", "La cattura si è fermata: {}; salvataggio…"),
     ("Capture stopped: {}; replay buffer stopped.", "La cattura si è fermata: {}; buffer di replay fermato."),

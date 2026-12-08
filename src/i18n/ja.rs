@@ -1,6 +1,7 @@
 //! Japanese.
 
 pub const TEXT: &[(&str, &str)] = &[
+    ("Could not save the settings: {}", "設定を保存できませんでした: {}"),
     ("Check for updates…", "更新を確認…"),
     ("Checking for updates…", "更新を確認中…"),
     ("ObsLitePlus is up to date.", "ObsLitePlus は最新です。"),
@@ -98,6 +99,10 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Saving…", "保存中…"),
     ("Stop Replay Buffer", "リプレイバッファー停止"),
     ("Start Replay Buffer", "リプレイバッファー開始"),
+    ("Recording started", "録画を開始しました"),
+    ("Recording stopped", "録画を停止しました"),
+    ("Replay buffer started", "リプレイバッファーを開始しました"),
+    ("Replay buffer stopped", "リプレイバッファーを停止しました"),
     (
         "Keeps the last {} s in memory, to save whenever you want. {}",
         "直近 {} 秒をメモリに保持し、いつでも保存できます。{}",
@@ -169,6 +174,7 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Press a combination…", "キーの組み合わせを押してください…"),
     ("(none)", "(なし)"),
     ("Clear", "クリア"),
+    ("Add another combination", "別の組み合わせを追加"),
     ("Replay buffer stopped: {}", "リプレイバッファーが停止しました: {}"),
     ("Capture stopped: {}; saving…", "キャプチャが停止しました: {}。保存中…"),
     ("Capture stopped: {}; replay buffer stopped.", "キャプチャが停止しました: {}。リプレイバッファーを停止しました。"),

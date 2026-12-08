@@ -79,6 +79,7 @@
   "why4_p": "Pas de streaming, de scènes ni de plugins à charger. Ce qu'il laisse de côté, c'est ce qui le garde petit et simple à utiliser.",
   "cmp_title": "ObsLitePlus vs OBS Studio",
   "tbl_caption": "Ce que savent faire ObsLitePlus et OBS Studio",
+
   "tbl_feature": "Fonction",
   "tbl_record": "Enregistrer l'écran ou une fenêtre, avec le son du bureau et le micro",
   "tbl_hw": "Encodage matériel (NVENC, Quick Sync, AMF)",
@@ -127,7 +128,7 @@
   "f8_t": "Suppression du bruit",
   "f8_p": "Retire le souffle du ventilateur et le bruit du clavier du micro, avec le même filtre que propose OBS Studio.",
   "f9_t": "Raccourcis globaux",
-  "f9_p": "Démarrez, arrêtez, mettez en pause, enregistrez une relecture, faites une capture, coupez le micro ou appuyez pour parler depuis n'importe quel jeu ou logiciel.",
+  "f9_p": "Démarrez, arrêtez, mettez en pause, enregistrez une relecture, faites une capture, coupez le micro ou appuyez pour parler depuis n'importe quel jeu ou logiciel. Chaque raccourci peut avoir deux combinaisons de touches.",
   "f10_tag": "Sans coupure",
   "f10_t": "Pause et reprise",
   "f10_p": "Le temps en pause n'arrive jamais dans le fichier, ni en image ni en son.",

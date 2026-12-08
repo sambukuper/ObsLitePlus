@@ -5,8 +5,10 @@ use eframe::egui::{Key, Modifiers};
 
 pub use crate::platform::hotkeys::GlobalHotkeys;
 
-/// The binding id of push-to-talk, the only hotkey that can be a key alone.
+/// The binding ids of push-to-talk's first and second combination, the only hotkeys that can be a
+/// key alone (Windows).
 pub const PUSH_TO_TALK: &str = "push-to-talk";
+pub const PUSH_TO_TALK_2: &str = "push-to-talk-2";
 
 /// A hotkey to register: a stable id (Windows tells push-to-talk by it), what it does,
 /// and the combination as text.
@@ -40,8 +42,8 @@ pub fn format(mods: Modifiers, key: Key) -> Option<String> {
     Some(text)
 }
 
-/// The text for a key pressed and let go by itself in Settings, for push-to-talk: a modifier key
-/// alone where the platform can watch one (Right Alt, Right Ctrl on Windows).
+/// The text for a key pressed and let go by itself in Settings, for push-to-talk: a key alone
+/// where the platform can watch one (Ctrl, Alt, Shift or Caps Lock on Windows).
 pub fn format_alone(key: Key) -> Option<String> {
     crate::platform::hotkeys::alone(key).then(|| key.name().to_owned())
 }

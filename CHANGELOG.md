@@ -7,6 +7,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-07
+
+### Added
+
+- Every hotkey can have a second combination: + beside it in Settings › Hotkeys asks for one, and
+  × takes it away again (on Windows, clearing the first moves the second up). Both work the
+  same; with two for push-to-talk, Mic/Aux is heard while either is held. Settings saved with a
+  second combination still open in older versions, which keep only the first. The French name of
+  Pause / Resume Recording is shorter, to fit beside the new button.
+- On Windows, with *Show notifications* on, a hotkey that starts or stops the recording or the
+  replay buffer shows a small notice for two seconds at the top of the screen with the mouse
+  ("Recording started", "Replay buffer stopped"…), so it can be seen that the hotkey worked from a
+  game or another program. Like the Obs Lite window, it is kept out of every capture, so it never
+  ends up in the recording; a Windows notification would. It takes no clicks and no focus. On
+  Linux there is none, as the desktop would record it.
+- The window opens where it was and as big as when Obs Lite last closed, maximized if it was. On
+  Windows, if that place is on a screen no longer connected, it opens where Windows puts it. On
+  Linux only its size and whether it was maximized are kept: the desktop decides where it goes.
+- On Windows, push-to-talk can now also be Left Ctrl, Left Alt, either Shift or Caps Lock alone,
+  besides Right Alt and Right Ctrl: press and let go of the key in its field, with no other key
+  pressed meanwhile (letting go of Shift after a refused Shift+T sets nothing). The left and right
+  keys are told apart, and the Left Ctrl that comes with AltGr does not count as Left Ctrl: when
+  Left Ctrl is pressed, Obs Lite waits to see whether a Right Alt follows, so the microphone turns
+  on about 40 ms later. The keys still do what they do in Windows, as only a keyboard hook could
+  stop that: Caps Lock turns capitals on and off, letting go of Alt by itself (Left Alt, or Right
+  Alt on layouts without AltGr) selects the menu of the program in front, and Windows offers
+  Sticky Keys after five Shift presses in a row and
+  Filter Keys after Right Shift is held for eight seconds (both can be turned off in Windows'
+  accessibility settings).
+
+### Changed
+
+- The icon is on the app's blue instead of dark grey, so it is no longer mistaken for another
+  recorder's icon with a red dot in a white ring (#217). The website's icons match.
+- The Sources, Audio Mixer and Controls docks lose their outlines, and the lines between the menu,
+  the preview, the docks and the status bar are gone: the docks are a little lighter than the
+  window around them instead, which is a little darker.
+
+### Fixed
+
+- At some window sizes the preview went back and forth between two sizes a pixel apart with every
+  picture, so it seemed to pulse and looked blurrier than it is. Its shape now comes from the
+  source, and a picture as wide as the preview is drawn pixel for pixel.
+- On Windows, the folder picker of Settings › Output and the *File › Export Settings* dialog now
+  belong to the Obs Lite window: they stay in front of it, and Obs Lite no longer looks frozen
+  behind them. Thanks to @louisdibiasi.
+- On Windows, the preview keeps the rate set in Preview FPS when frames come a little late: at 30
+  it showed about 24 pictures a second, now 29. Thanks to @louisdibiasi.
+- On Linux too, the preview keeps the rate set in Preview FPS when frames come a little late, with
+  the same rule as on Windows.
+- On Windows, a preview turned on again shows the source as it is now, even when the source
+  changed while the preview was off and has stayed still since; before, it could keep showing the
+  old picture. Thanks to @louisdibiasi.
+- When the settings file cannot be written, OK in Settings now says so in the status bar instead
+  of closing as if it worked. The choices still apply, are saved as soon as the file can be
+  written, and the message then goes away. Thanks to @louisdibiasi.
+- The Settings dialog keeps its width on every page: in some languages a page with long labels
+  (Audio in Russian or Spanish, Output and Hotkeys in French) made it wider than the others. The
+  German and French text shown while a hotkey waits for its keys is shorter, to fit.
+- On Windows, a game started behind an anti-cheat (some Steam games) is now in the list of
+  applications whose sound can be recorded. Before, only Steam itself was there, and recording it
+  gave no sound. Its window in Window Capture now also shows its program name.
+
+### Security
+
+- serde_json is updated to 1.0.157, which fixes two problems published on 2026-12-06
+  (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). The one that could matter here: a very deeply nested
+  JSON text could overflow the stack while being read. Obs Lite reads JSON from its settings file
+  and from GitHub's answer to the update check.
+
 ## [0.9.8] - 2026-12-06
 
 ### Added
@@ -629,7 +699,8 @@ changes.
 - Minimum supported Rust version: 1.95.
 - Releases ship `THIRD-PARTY-LICENSES.html` with the licenses of the bundled crates.
 
-[Unreleased]: https://github.com/25Dark25/ObsLite/compare/v0.9.8...HEAD
+[Unreleased]: https://github.com/25Dark25/ObsLite/compare/v0.9.9...HEAD
+[0.9.9]: https://github.com/25Dark25/ObsLite/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/25Dark25/ObsLite/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/25Dark25/ObsLite/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/25Dark25/ObsLite/compare/v0.9.5...v0.9.6

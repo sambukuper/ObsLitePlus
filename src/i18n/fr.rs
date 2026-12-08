@@ -1,6 +1,7 @@
 //! French.
 
 pub const TEXT: &[(&str, &str)] = &[
+    ("Could not save the settings: {}", "Impossible d’enregistrer les paramètres : {}"),
     ("Check for updates…", "Rechercher des mises à jour…"),
     ("Checking for updates…", "Recherche de mises à jour…"),
     ("ObsLitePlus is up to date.", "ObsLitePlus est à jour."),
@@ -44,7 +45,7 @@ pub const TEXT: &[(&str, &str)] = &[
         "Windows a arrêté la capture de cette fenêtre. Utilisez plutôt Capture d'écran.",
     ),
     ("Start / Stop Recording", "Démarrer / Arrêter l'enregistrement"),
-    ("Pause / Resume Recording", "Mettre en pause / Reprendre l'enregistrement"),
+    ("Pause / Resume Recording", "Pause / Reprise de l'enregistrement"),
     ("Take Screenshot", "Faire une capture d'écran"),
     ("Mute / Unmute Mic/Aux", "Couper / Rétablir le son Micro/Aux"),
     ("Push-to-Talk Mic/Aux", "Appuyer pour parler Micro/Aux"),
@@ -101,6 +102,10 @@ pub const TEXT: &[(&str, &str)] = &[
     ("Saving…", "Sauvegarde…"),
     ("Stop Replay Buffer", "Arrêter le tampon de relecture"),
     ("Start Replay Buffer", "Démarrer le tampon de relecture"),
+    ("Recording started", "Enregistrement démarré"),
+    ("Recording stopped", "Enregistrement arrêté"),
+    ("Replay buffer started", "Tampon de relecture démarré"),
+    ("Replay buffer stopped", "Tampon de relecture arrêté"),
     (
         "Keeps the last {} s in memory, to save whenever you want. {}",
         "Garde les {} dernières secondes en mémoire, pour les enregistrer quand vous voulez. {}",
@@ -169,9 +174,10 @@ pub const TEXT: &[(&str, &str)] = &[
     ),
         ("Default", "Par défaut"),
     ("Disabled", "Désactivé"),
-    ("Press a combination…", "Appuyez sur une combinaison…"),
+    ("Press a combination…", "Tapez une combinaison…"),
     ("(none)", "(aucun)"),
     ("Clear", "Effacer"),
+    ("Add another combination", "Ajouter une autre combinaison"),
     ("Replay buffer stopped: {}", "Tampon de relecture arrêté : {}"),
     ("Capture stopped: {}; saving…", "La capture s'est arrêtée : {} ; sauvegarde…"),
     ("Capture stopped: {}; replay buffer stopped.", "La capture s'est arrêtée : {} ; tampon de relecture arrêté."),
